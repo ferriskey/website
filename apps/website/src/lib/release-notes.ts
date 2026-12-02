@@ -19,6 +19,45 @@ export interface ReleaseNoteTranslation {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v0.11.0',
+    publishedAt: '2026-12-02T03:14:34Z',
+    title: 'Keys and secrets that rotate, a realm that moves between instances, and an account chooser',
+    summary:
+      'FerrisKey 0.11.0 is about running a realm over time. Signing keys and client secrets rotate without cutting off the tokens and clients already out there, a whole realm can be exported and imported on another instance with its ids and keys, and clients can authenticate with a signed JWT and push their authorization requests. On the login page, a browser now remembers the accounts signed in on it.',
+    kind: 'major',
+    githubUrl: 'https://github.com/ferriskey/ferriskey/releases/tag/v0.11.0',
+    compareUrl: 'https://github.com/ferriskey/ferriskey/compare/v0.10.0...v0.11.0',
+    highlights: [
+      'Rotates and revokes the signing keys of a realm: a rotation creates a new active key and keeps the previous one published in the JWKS until its retire date, so tokens signed before the rotation keep validating. A client secret rotates the same way, with a grace period of up to 30 days during which the previous secret still authenticates, and can be revoked earlier.',
+      'Authenticates clients with private_key_jwt and client_secret_jwt, from an inline key set or a jwks_uri, adds pushed authorization requests (RFC 9126) with a per-client switch that makes them mandatory, and asserts the acr and amr claims while honouring acr_values.',
+      'Exports a whole realm to one encrypted file and imports it on another instance with every id kept: user ids, clients, roles, signing keys and their kid, sessions and refresh tokens. Tokens issued before the move keep validating and refresh tokens keep refreshing. The file is protected by a passphrase, and its format is documented so other tools can read it.',
+      'Seals client secrets, identity provider secrets, LDAP bind passwords and webhook secrets in the database when SECRETS_ENCRYPTION_KEYS is set, next to the signing keys, TOTP seeds and SMTP passwords sealed since 0.10.',
+      'Adds an account chooser to the login flow: a browser keeps the accounts signed in on it, prompt=select_account, prompt=create and login_hint are honoured on the authorize endpoint, and the chooser is a themeable portal page. Users can list their own sessions and revoke one, or all the others. The default authentication pages are restyled and the portal gains a French locale.',
+      'Carries every fix of the 0.10.1, 0.10.2 and 0.10.3 patch releases, forwards every property of an AuthZEN request to the policies, and lets a realm schema extend the agent types.',
+    ],
+    transition:
+      'Where 0.10 opened FerrisKey to new callers, 0.11 looks at what happens after the first deployment: keys and secrets that have to change, a realm that has to move, and clients that should prove who they are with more than a shared secret. This release ships database migrations, which run at startup.',
+  },
+  {
+    version: 'v0.10.3',
+    publishedAt: '2026-11-30T12:57:10Z',
+    title: 'Account lockout that holds on every login step, and a stricter authentication portal',
+    summary:
+      'A security patch on top of 0.10.2. An account lockout now applies to the very next attempt on the OTP step and on reauthentication, and the authentication portal refuses theme values that could leave their CSS rule. No database migration and no configuration change.',
+    kind: 'patch',
+    githubUrl: 'https://github.com/ferriskey/ferriskey/releases/tag/v0.10.3',
+    compareUrl: 'https://github.com/ferriskey/ferriskey/compare/v0.10.2...v0.10.3',
+    highlights: [
+      'Enforces the account lockout on the OTP step of the login (GHSA-6rrv-6jqc-x2px, high) and on users/me/reauthenticate (GHSA-8pcj-7r68-hcpr, medium): a lock reached there refuses the next code at once, where it used to hold only after the configuration cache expired.',
+      'Hardens the authentication portal (GHSA-6764-7226-gjxj, medium): a theme or layout whose node ids or style values could leave their CSS rule is refused on save, the token endpoint answers a locked account like a wrong password, and the authentication forms post their fields.',
+      'Updates cookie, lettre, url and ammonia to clear the RustSec advisories open against them.',
+      'Serves portal page requirements without a token, resolves the verified email of a GitHub login from /user/emails, answers 400 on a wrong TOTP code, and keeps the application sign-in across the authentication pages and after email verification.',
+      'The Helm chart is published as ferriskey 0.10.3.',
+    ],
+    transition:
+      'Patch release on top of 0.10.2: no database migration and no configuration change. Two answers change: the password grant on a locked account now answers like a wrong password, and saving a theme with an unsafe node id or style value is refused with a 422.',
+  },
+  {
     version: 'v0.10.2',
     publishedAt: '2026-11-04T01:39:27Z',
     title: 'A security follow-up on secrets and identity links, and a provider login that keeps its PKCE challenge',
@@ -367,6 +406,37 @@ export const latestRelease = releaseNotes[0]
 
 export const releaseNoteTranslations: Record<string, Record<string, ReleaseNoteTranslation>> = {
   fr: {
+    'v0.11.0': {
+      title:
+        "Des clés et des secrets qui tournent, un realm qui change d'instance et un sélecteur de comptes",
+      summary:
+        "FerrisKey 0.11.0 s'occupe de la vie d'un realm dans la durée. Les clés de signature et les secrets des clients se renouvellent sans couper les tokens et les clients déjà en circulation, un realm entier s'exporte puis s'importe sur une autre instance avec ses identifiants et ses clés, et les clients peuvent s'authentifier avec un JWT signé et pousser leurs requêtes d'autorisation. Sur la page de login, un navigateur retient désormais les comptes qui s'y sont connectés.",
+      highlights: [
+        "Renouvelle et révoque les clés de signature d'un realm : une rotation crée une nouvelle clé active et laisse la précédente publiée dans le JWKS jusqu'à sa date de retrait, si bien que les tokens signés avant la rotation restent valides. Le secret d'un client se renouvelle de la même façon, avec une période de grâce de 30 jours au plus pendant laquelle l'ancien secret authentifie encore, et qui peut être écourtée.",
+        "Authentifie les clients avec private_key_jwt et client_secret_jwt, à partir d'un jeu de clés fourni ou d'un jwks_uri, ajoute les pushed authorization requests (RFC 9126) avec un réglage par client qui les rend obligatoires, et renseigne les claims acr et amr en tenant compte de acr_values.",
+        "Exporte un realm entier dans un seul fichier chiffré et l'importe sur une autre instance en gardant tous les identifiants : ceux des utilisateurs, les clients, les rôles, les clés de signature et leur kid, les sessions et les refresh tokens. Les tokens émis avant le déplacement restent valides et les refresh tokens continuent de fonctionner. Le fichier est protégé par une phrase de passe, et son format est documenté pour que d'autres outils puissent le lire.",
+        "Chiffre en base les secrets des clients, ceux des fournisseurs d'identité, les mots de passe de connexion LDAP et les secrets de webhook quand SECRETS_ENCRYPTION_KEYS est défini, à côté des clés de signature, des graines TOTP et des mots de passe SMTP chiffrés depuis la 0.10.",
+        "Ajoute un sélecteur de comptes au parcours de login : un navigateur garde les comptes qui s'y sont connectés, prompt=select_account, prompt=create et login_hint sont pris en compte sur l'endpoint d'autorisation, et le sélecteur est une page du portail personnalisable par thème. Chaque utilisateur peut lister ses propres sessions et en révoquer une, ou toutes les autres. Les pages d'authentification par défaut changent d'apparence et le portail est disponible en français.",
+        "Reprend tous les correctifs des versions 0.10.1, 0.10.2 et 0.10.3, transmet aux règles toutes les propriétés d'une requête AuthZEN, et permet au schéma d'un realm d'étendre les types d'agents.",
+      ],
+      transition:
+        "Là où la 0.10 ouvrait FerrisKey à de nouveaux appelants, la 0.11 regarde ce qui se passe après le premier déploiement : des clés et des secrets qu'il faut changer, un realm qu'il faut déplacer, et des clients qui doivent prouver leur identité avec mieux qu'un secret partagé. Cette version contient des migrations de base de données, appliquées au démarrage.",
+    },
+    'v0.10.3': {
+      title:
+        "Un verrouillage de compte qui tient à chaque étape du login, et un portail d'authentification plus strict",
+      summary:
+        "Un patch de sécurité sur la 0.10.2. Le verrouillage d'un compte s'applique dès la tentative suivante sur l'étape OTP et sur la réauthentification, et le portail d'authentification refuse les valeurs de thème qui pourraient sortir de leur règle CSS. Aucune migration de base de données ni changement de configuration.",
+      highlights: [
+        "Applique le verrouillage de compte sur l'étape OTP du login (GHSA-6rrv-6jqc-x2px, haute) et sur users/me/reauthenticate (GHSA-8pcj-7r68-hcpr, moyenne) : un verrou atteint à cet endroit refuse le code suivant tout de suite, alors qu'il ne tenait qu'après l'expiration du cache de configuration.",
+        "Durcit le portail d'authentification (GHSA-6764-7226-gjxj, moyenne) : un thème ou une mise en page dont les identifiants de nœuds ou les valeurs de style pourraient sortir de leur règle CSS est refusé à l'enregistrement, l'endpoint de token répond à un compte verrouillé comme à un mauvais mot de passe, et les formulaires d'authentification envoient leurs champs en POST.",
+        "Met à jour cookie, lettre, url et ammonia pour lever les avis RustSec ouverts sur ces dépendances.",
+        "Sert les prérequis des pages du portail sans token, lit l'email vérifié d'un login GitHub depuis /user/emails, répond 400 à un mauvais code TOTP, et garde la connexion à l'application à travers les pages d'authentification et après la vérification de l'email.",
+        "Le chart Helm est publié sous le nom ferriskey 0.10.3.",
+      ],
+      transition:
+        "Version de patch sur la 0.10.2 : aucune migration de base de données ni changement de configuration. Deux réponses changent : le password grant sur un compte verrouillé répond comme pour un mauvais mot de passe, et l'enregistrement d'un thème avec un identifiant de nœud ou une valeur de style non sûrs est refusé avec un 422.",
+    },
     'v0.10.2': {
       title:
         "Une suite de correctifs de sécurité sur les secrets et les liens d'identité, et un login par fournisseur qui garde son challenge PKCE",
