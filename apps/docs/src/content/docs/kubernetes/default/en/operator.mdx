@@ -91,7 +91,14 @@ The operator does not deploy PostgreSQL. The Secret named by `secretRef.name` mu
 
 The `<cluster>-app` Secret that CloudNativePG creates has all five.
 
-The API pods and the migration Job read the same keys. The migration Job builds its `DATABASE_URL` from them, with no TLS parameter. The FerrisKeyCluster has no field for the TLS mode, so both connect in the default `prefer` mode: TLS when the server offers it, without checking the certificate, and plain text when it does not. The [production guide](/en/kubernetes/production-guide#encrypt-the-database-connection) explains the modes.
+The API pods and the migration Job read the same keys. The FerrisKeyCluster has no field for the TLS mode, and the two do not connect the same way:
+
+- The API pods connect in the default `prefer` mode: TLS when the server offers it, without checking the certificate, and plain text when it does not. The [production guide](/en/kubernetes/production-guide#encrypt-the-database-connection) explains the modes.
+- The migration Job connects in plain text. The `sqlx` command in the FerrisKey image is built without TLS support. A PostgreSQL server that only accepts TLS connections refuses it, and the cluster reports `MigrationFailed`.
+
+:::callout{variant="warning"}
+The migration Job builds its `DATABASE_URL` by inserting `user`, `password`, `host`, `port` and `dbname` as they are, without URL-encoding them. A value containing `%`, `@`, `:`, `/`, `?` or `#` gives a wrong URL and the migration fails. Until the operator encodes them, use a user name and a password made of letters, digits, `-`, `_`, `.` and `~`.
+:::
 
 ## Status
 
@@ -212,7 +219,8 @@ The FerrisKeyCluster has no field to change the generated pod specs. Each limit 
 - The admin password cannot come from a Secret you manage.
 - Resources, node selectors, tolerations and affinity are fixed.
 - `replicas` applies to the API and the console alike. No PodDisruptionBudget is created.
-- The database TLS mode cannot be set.
+- The database TLS mode cannot be set, and the migration Job never uses TLS.
+- Database credentials with URL-reserved characters break the migration Job.
 - The operator runs as a single replica, without leader election, metrics or probes.
 
 ## Operator chart values
