@@ -1,5 +1,5 @@
 ## Common image tag applied to all apps
-imageTag: sha-4d860b7
+imageTag: sha-77e9264
 
 ## Ingress shared config (used only when an app's ingress.enabled is true)
 ingress:
