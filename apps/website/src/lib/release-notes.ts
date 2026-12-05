@@ -19,6 +19,23 @@ export interface ReleaseNoteTranslation {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v0.12.1',
+    publishedAt: '2026-12-05T22:33:00Z',
+    title: 'One-time codes and magic links that work again on custom login pages',
+    summary:
+      'A patch on top of 0.12.0 for realms that use a custom portal theme. On those realms, the submit button of the one-time code page and of the magic link page did nothing, so a user with TOTP or a magic link could not finish signing in. No database migration and no configuration change.',
+    kind: 'patch',
+    githubUrl: 'https://github.com/ferriskey/ferriskey/releases/tag/v0.12.1',
+    compareUrl: 'https://github.com/ferriskey/ferriskey/compare/v0.12.0...v0.12.1',
+    highlights: [
+      'Runs the one-time code challenge from a custom totp page, the same way the default page does: a wrong code shows its error and a valid code signs the user in.',
+      'Verifies a magic link from a custom magic_link_verify page: an invalid or expired link shows its error on the page, and the button retries the verification.',
+      'The Helm chart is published as ferriskey 0.12.1.',
+    ],
+    transition:
+      'Patch release on top of 0.12.0: no database migration and no configuration change. Realms that keep the default login pages were not affected.',
+  },
+  {
     version: 'v0.12.0',
     publishedAt: '2026-12-05T00:29:20Z',
     title: 'Login pages that follow dark mode and carry your brand, and a permission that only deletes users',
@@ -426,6 +443,18 @@ export const latestRelease = releaseNotes[0]
 
 export const releaseNoteTranslations: Record<string, Record<string, ReleaseNoteTranslation>> = {
   fr: {
+    'v0.12.1': {
+      title: 'Les codes à usage unique et les liens magiques fonctionnent de nouveau sur les pages de login personnalisées',
+      summary:
+        "Un patch sur la 0.12.0 pour les realms qui utilisent un thème de portail personnalisé. Sur ces realms, le bouton de validation de la page du code à usage unique et de celle du lien magique ne faisait rien : un utilisateur avec TOTP ou un lien magique ne pouvait pas terminer sa connexion. Aucune migration de base de données ni changement de configuration.",
+      highlights: [
+        'Exécute la vérification du code à usage unique depuis une page totp personnalisée, comme la page par défaut : un mauvais code affiche son erreur et un code valide connecte l\'utilisateur.',
+        "Vérifie un lien magique depuis une page magic_link_verify personnalisée : un lien invalide ou expiré affiche son erreur sur la page, et le bouton relance la vérification.",
+        'Le chart Helm est publié sous le nom ferriskey 0.12.1.',
+      ],
+      transition:
+        "Version de patch sur la 0.12.0 : aucune migration de base de données ni changement de configuration. Les realms qui gardent les pages de login par défaut n'étaient pas concernés.",
+    },
     'v0.12.0': {
       title:
         'Des pages de login qui suivent le mode sombre et portent votre marque, et une permission qui ne fait que supprimer des utilisateurs',
