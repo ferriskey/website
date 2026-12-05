@@ -9,29 +9,34 @@ order: 3
 
 The operator manages FerrisKey instances through a custom resource. You describe a cluster in a `FerrisKeyCluster` manifest, and the operator creates the Kubernetes objects that run it and keeps them in line with the manifest.
 
+This page describes operator 0.1.0. Its source is in [ferriskey/operator](https://github.com/ferriskey/operator). It is tested against FerrisKey 0.11.0.
+
 ## The FerrisKeyCluster resource
 
-The CRD is `ferriskeyclusters.ferriskey.rs`, API version `ferriskey.rs/v1alpha1`, namespaced, with the short name `fkcl`. `kubectl get fkcl` prints the version, the replica count, readiness, and the current phase.
+The CRD is `ferriskeyclusters.ferriskey.rs`, API version `ferriskey.rs/v1alpha1`, namespaced, with the short name `fkc`. `kubectl get fkc` prints the version, the replica count, readiness, and the reason behind it.
 
 ```yaml title="ferriskey-cluster.yaml"
 apiVersion: ferriskey.rs/v1alpha1
 kind: FerrisKeyCluster
 metadata:
-  name: my-ferriskey
+  name: main
   namespace: ferriskey
 spec:
-  name: my-ferriskey
-  replicas: 3
-  version: "0.10.0"
-  api:
-    apiUrl: "https://api.iam.yourorg.com"
-    webappUrl: "https://iam.yourorg.com"
-    allowedOrigins:
-      - "https://iam.yourorg.com"
+  version: "0.11.0"
+  replicas: 2
   database:
     secretRef:
       name: ferriskey-db-credentials
+  api:
+    apiUrl: "https://iam.yourorg.com/api"
+    webappUrl: "https://iam.yourorg.com"
+    allowedOrigins:
+      - "https://iam.yourorg.com"
+  admin:
+    email: admin@yourorg.com
 ```
+
+`metadata.name` must be a DNS label of at most 40 characters. The operator derives the names of the objects it creates from it. A longer name is accepted by the API server, then reported as `Ready=False` with the reason `InvalidCluster`.
 
 ## Spec reference
 
@@ -41,64 +46,76 @@ Every field below is required unless the description says otherwise.
 
 | Field | Type | Description |
 |---|---|---|
-| `name` | `string` | Required by the schema but not used to name anything. The generated objects are named after `metadata.name`, so set both to the same value |
-| `replicas` | `integer` | Number of replicas. It sizes both the API and the console Deployments |
 | `version` | `string` | Image tag of `ferriskey-api` and `ferriskey-webapp`. The migration Job runs the API image at the same tag |
-| `api` | `object` | API configuration |
+| `replicas` | `integer` | Optional, defaults to `1`, minimum `0`. It sizes both the API and the console Deployments |
 | `database` | `object` | Database configuration |
-
-### `spec.api`
-
-| Field | Type | Description |
-|---|---|---|
-| `apiUrl` | `string` | Public URL of the API, as the browser reaches it. The console receives it as `API_URL`, and its origin is the only cross-origin address the console's content security policy lets it call |
-| `webappUrl` | `string` | Public URL of the console. The API receives it as `WEBAPP_URL` |
-| `allowedOrigins` | `string[]` | Optional. Browser origins allowed on every route, passed as `ALLOWED_ORIGINS` |
-
-The operator runs the API with `SERVER_ROOT_PATH=/`, so it is served from the root of a host, and in the example above the console has a host of its own. Per-client web origins only cover realm-scoped routes. `/config`, the health probes, and the API documentation carry no realm, so a console served from a different origin than the API has to keep its origin in `allowedOrigins`.
+| `api` | `object` | Public URLs and allowed origins |
+| `admin` | `object` | First administrator account |
 
 ### `spec.database`
 
 | Field | Type | Description |
 |---|---|---|
 | `secretRef.name` | `string` | Secret holding the database credentials, in the namespace of the FerrisKeyCluster |
-| `secretRef.namespace` | `string` | Optional. Accepted but ignored: pods can only read Secrets from their own namespace, and the operator always uses the namespace of the FerrisKeyCluster |
-| `databaseName` | `string` | Optional. Accepted but not used. The database name comes from the `dbname` key of the Secret |
-| `sslMode` | `string` | Optional. Accepted but not used. See the TLS note below |
+
+### `spec.api`
+
+| Field | Type | Description |
+|---|---|---|
+| `apiUrl` | `string` | Public URL of the API, as the browser reaches it, including the `/api` path. The console receives it as `API_URL`, and its origin is the only cross-origin address the console's content security policy lets it call |
+| `webappUrl` | `string` | Public URL of the console. The API receives it as `WEBAPP_URL` |
+| `allowedOrigins` | `string[]` | Optional. Browser origins allowed on every route, passed as `ALLOWED_ORIGINS` |
+
+The operator runs the API with `SERVER_ROOT_PATH=/api`, the same default as the Helm chart. One hostname can therefore serve both: route `/api` to the API Service and `/` to the console Service.
+
+Per-client web origins only cover realm-scoped routes. `/config`, the health probes, and the API documentation carry no realm, so a console served from a different origin than the API has to keep its origin in `allowedOrigins`.
+
+### `spec.admin`
+
+| Field | Type | Description |
+|---|---|---|
+| `email` | `string` | Email of the first administrator, passed as `ADMIN_EMAIL` |
+| `username` | `string` | Optional, defaults to `admin`. Passed as `ADMIN_USERNAME` |
 
 ## Database Secret
 
-The Secret named by `secretRef.name` must carry these keys. A pod whose Secret lacks one does not start.
+The operator does not deploy PostgreSQL. The Secret named by `secretRef.name` must carry these five keys. A pod whose Secret lacks one does not start.
 
 | Key | Used for |
 |---|---|
-| `host` | `DATABASE_HOST` on the API |
-| `port` | `DATABASE_PORT` on the API |
-| `dbname` | `DATABASE_NAME` on the API |
-| `user` | `DATABASE_USER` on the API |
-| `password` | `DATABASE_PASSWORD` on the API |
-| `uri` | `DATABASE_URL` of the migration Job, a full connection URL such as `postgresql://user:password@host:5432/dbname` |
+| `host` | `DATABASE_HOST` |
+| `port` | `DATABASE_PORT` |
+| `dbname` | `DATABASE_NAME` |
+| `user` | `DATABASE_USER` |
+| `password` | `DATABASE_PASSWORD` |
 
-The `sslMode` field does nothing. To make the migration Job use TLS, end the `uri` with `?sslmode=verify-full` (or another mode). The API pods are different: the operator adds no environment variable to them beyond its fixed list, so they connect in the default `prefer` mode: TLS when the server offers it, without checking the certificate, and plain text when it does not. The [production guide](/en/kubernetes/production-guide#encrypt-the-database-connection) explains the modes.
+The `<cluster>-app` Secret that CloudNativePG creates has all five.
+
+The API pods and the migration Job read the same keys. The migration Job builds its `DATABASE_URL` from them, with no TLS parameter. The FerrisKeyCluster has no field for the TLS mode, so both connect in the default `prefer` mode: TLS when the server offers it, without checking the certificate, and plain text when it does not. The [production guide](/en/kubernetes/production-guide#encrypt-the-database-connection) explains the modes.
 
 ## Status
 
-The operator writes the `status` subresource after every reconcile:
+The operator reports one condition, `Ready`, and the last version whose migrations succeeded:
 
 ```yaml
 status:
-  ready: true
-  phase: Running
-  message: Cluster successfully deployed
+  migratedVersion: "0.11.0"
+  conditions:
+    - type: Ready
+      status: "True"
+      reason: Available
+      observedGeneration: 2
 ```
 
-| Field | Description |
-|---|---|
-| `ready` | `true` once the operator has applied all the manifests. It does not wait for the pods, so check them with `kubectl get pods` |
-| `phase` | `Running` after a successful reconcile, `Error` after a failed one |
-| `message` | `Cluster successfully deployed`, or `Error deploying cluster:` followed by the cause |
+| Reason | `Ready` | Meaning |
+|---|---|---|
+| `Migrating` | `False` | The migration Job of `spec.version` is running |
+| `MigrationFailed` | `False` | The migration Job failed after its retries. The Deployments are not updated |
+| `Progressing` | `False` | The Deployments are applied and their replicas are not all available yet |
+| `Available` | `True` | Every replica of the API and the console is available |
+| `InvalidCluster` | `False` | The resource cannot be reconciled, for example a name longer than 40 characters |
 
-The CRD schema also defines `conditions` and `databaseStatus`, but the operator never fills them. After a failure it retries every 20 seconds. After a success it reconciles again every 60 seconds.
+The operator reconciles when the FerrisKeyCluster or one of its Deployments or Jobs changes. It also polls every 15 seconds during a migration, retries 30 seconds after an error, and reconciles again every 5 minutes otherwise.
 
 ## Deploying
 
@@ -108,13 +125,14 @@ The operator ships as its own Helm chart, which installs the CRD, the operator D
 
 ```bash
 helm install ferriskey-operator oci://ghcr.io/ferriskey/charts/ferriskey-operator \
+  --version 0.1.0 \
   --namespace ferriskey-system \
   --create-namespace
 ```
 :::
 
 :::step{title="Create a database secret"}
-Create the namespace the cluster will live in, then the Secret with the six keys:
+Create the namespace the cluster will live in, then the Secret with the five keys:
 
 ```bash
 kubectl create namespace ferriskey
@@ -125,8 +143,7 @@ kubectl create secret generic ferriskey-db-credentials \
   --from-literal=port=5432 \
   --from-literal=dbname=ferriskey \
   --from-literal=user=ferriskey \
-  --from-literal=password=your-db-password \
-  --from-literal=uri=postgresql://ferriskey:your-db-password@postgres.database.svc.cluster.local:5432/ferriskey
+  --from-literal=password=your-db-password
 ```
 :::
 
@@ -136,41 +153,67 @@ kubectl apply -f ferriskey-cluster.yaml
 ```
 :::
 
-:::step{title="Check status"}
+:::step{title="Wait for the cluster"}
 ```bash
-kubectl get fkcl -n ferriskey
-kubectl get pods -n ferriskey
+kubectl wait ferriskeycluster/main -n ferriskey --for=condition=Ready --timeout=10m
+kubectl get fkc -n ferriskey
+```
+:::
+
+:::step{title="Read the admin password"}
+```bash
+kubectl get secret main-admin -n ferriskey -o jsonpath='{.data.password}' | base64 -d
 ```
 :::
 ::::
 
 ## What the operator creates
 
-For a FerrisKeyCluster named `<name>`, the operator applies these objects in its namespace:
+For a FerrisKeyCluster named `<name>`, the operator creates these objects in its namespace:
 
 | Kind | Name | Notes |
 |---|---|---|
-| Secret | `ferriskey-admin-<name>` | Random admin password |
-| Job | `ferriskey-migrations-<name>` | Runs `sqlx migrate run` with `backoffLimit: 3` and `ttlSecondsAfterFinished: 300` |
-| Deployment | `ferriskey-api-<name>` | The API, on `ghcr.io/ferriskey/ferriskey-api:<version>`, port 3333 |
-| Service | `ferriskey-api-<name>` | ClusterIP on port 3333 |
-| Deployment | `ferriskey-webapp-<name>` | The console, on `ghcr.io/ferriskey/ferriskey-webapp:<version>`, port 80, with `API_URL` set |
-| Service | `ferriskey-webapp-<name>` | ClusterIP on port 80 |
+| Secret | `<name>-admin` | Admin password under the key `password`, generated once |
+| Job | `<name>-migrate-<hash of the version>` | Runs `sqlx migrate run` on the API image, once per `spec.version`, with `backoffLimit: 3` |
+| Deployment | `<name>-api` | The API, on `ghcr.io/ferriskey/ferriskey-api:<version>`, port 3333 |
+| Service | `<name>-api` | ClusterIP on port 3333 |
+| ConfigMap | `<name>-webapp` | The console's `config.json`, holding the API URL |
+| Deployment | `<name>-webapp` | The console, on `ghcr.io/ferriskey/ferriskey-webapp:<version>`, port 80 |
+| Service | `<name>-webapp` | ClusterIP on port 80 |
 
-The operator applies the Job at every reconcile. Once Kubernetes has deleted the finished Job, the next pass creates it again, so a new migration pod appears every few minutes. Running the migrations again changes nothing when the schema is current.
+No Ingress or HTTPRoute is created. Route your public hostname to the two Services yourself.
 
-No Ingress or HTTPRoute is created. Route your public hostnames to the two Services yourself.
+Every object is owned by the FerrisKeyCluster. Deleting the FerrisKeyCluster makes Kubernetes delete them, whether the operator is running or not. The database and the credentials Secret are not touched.
 
-The FerrisKeyCluster carries the finalizer `ferriskey.rs/finalizer`. Deleting it makes the operator delete the six objects above, so the operator has to be running for the deletion to finish. The database and the credentials Secret are not touched.
+### Admin password
+
+The operator generates a 32-character password when it first sees the cluster and never rewrites the Secret afterwards. The API reads it as `ADMIN_PASSWORD` when its container starts, and only uses the value when the admin account has no password yet. If you change the admin password in FerrisKey, the Secret keeps the initial one.
+
+### Migrations and upgrades
+
+To upgrade, change `spec.version`. The operator runs the migration Job of the new version first, and only updates the Deployments once it has succeeded. `status.migratedVersion` records the result, so the Job does not run again for the same version.
+
+A finished Job is deleted one hour after it ends. If the migration failed, the operator creates the Job again at that point.
+
+### Pod settings
+
+The pods mirror what the Helm chart renders by default:
+
+- The API has liveness and readiness probes on `/api/health/live` and `/api/health/ready`, a memory request of 128Mi and a limit of 512Mi.
+- The console has a memory request of 32Mi and a limit of 64Mi.
+- Every container runs as a non-root user with a read-only root filesystem, no privilege escalation, all capabilities dropped, and the `RuntimeDefault` seccomp profile.
 
 ## Limits of the operator today
 
-The operator builds fixed pod specs, and the FerrisKeyCluster has no field to change them:
+The FerrisKeyCluster has no field to change the generated pod specs. Each limit below has an open issue in [ferriskey/operator](https://github.com/ferriskey/operator/issues).
 
-- The API runs with `ADMIN_USERNAME=admin`, `ADMIN_EMAIL=admin@gmail.com`, `ENV=production`, `LOG_FILTER=info`, `LOG_JSON=true`, `SERVER_PORT=3333` and `SERVER_ROOT_PATH=/`, plus `WEBAPP_URL` and `ALLOWED_ORIGINS` from the spec. There is no way to add other environment variables. That rules out `SECRETS_ENCRYPTION_KEYS`, so realm signing keys, TOTP seeds and SMTP passwords stay in clear in the database. It also rules out `SERVER_PUBLIC_URL`, which SAML needs, `SERVER_TRUST_FORWARDED_FOR` and the pool and Argon2 settings. Use the [Helm chart](/en/kubernetes/helm-chart) if you need any of them.
-- Neither Deployment has liveness or readiness probes, resource requests or limits, or a security context.
-- `replicas` applies to the API and the console alike.
-- The `ferriskey-admin-<name>` Secret does not keep the admin password. The operator writes a new random value into it at every reconcile, which includes the 60-second requeue. The API reads `ADMIN_PASSWORD` when its container starts, and it only uses the value when the admin account has no password yet. After the first start, the Secret therefore no longer holds the password of the admin account, and a restart never changes that password.
+- No extra environment variables. That rules out `SECRETS_ENCRYPTION_KEYS`, so realm signing keys, TOTP seeds and SMTP passwords stay in clear in the database. It also rules out `SERVER_PUBLIC_URL`, which SAML needs, `SERVER_TRUST_FORWARDED_FOR` and the pool and Argon2 settings. Use the [Helm chart](/en/kubernetes/helm-chart) if you need any of them.
+- Images are pulled from `ghcr.io/ferriskey` only, with no pull secret. A private registry or a mirror cannot be used.
+- The admin password cannot come from a Secret you manage.
+- Resources, node selectors, tolerations and affinity are fixed.
+- `replicas` applies to the API and the console alike. No PodDisruptionBudget is created.
+- The database TLS mode cannot be set.
+- The operator runs as a single replica, without leader election, metrics or probes.
 
 ## Operator chart values
 
@@ -178,28 +221,53 @@ The operator builds fixed pod specs, and the FerrisKeyCluster has no field to ch
 |---|---|---|
 | `crds.install` | `true` | Install the CRD with the chart |
 | `crds.keep` | `true` | Annotate the CRD with `helm.sh/resource-policy: keep` |
-| `rbac.create` | `true` | Create the RBAC objects. Requires `operator.serviceAccount.create` |
-| `operator.watchNamespaces` | `[]` | Namespaces to watch. Empty watches the whole cluster |
-| `operator.replicas` | `1` | Run a single replica |
-| `operator.image.repository` | `ghcr.io/ferriskey/ferriskey-operator` | Operator image. The tag defaults to the chart's `appVersion` |
-| `operator.resources` | 64Mi memory request, 256Mi memory limit | Operator container resources |
+| `rbac.create` | `true` | Create the RBAC objects |
+| `watchNamespaces` | `[]` | Namespaces to watch. Empty watches the whole cluster |
+| `image.repository` | `ghcr.io/ferriskey/ferriskey-operator` | Operator image |
+| `image.tag` | chart `appVersion` | Operator image tag |
+| `imagePullSecrets` | `[]` | Pull secrets of the operator pod |
+| `serviceAccount.create` | `true` | Create the operator's service account |
+| `env` | `[]` | Extra environment variables of the operator container |
+| `resources` | 50m CPU and 64Mi memory requested, 256Mi memory limit | Operator container resources |
+| `nodeSelector`, `tolerations`, `affinity` | empty | Scheduling of the operator pod |
 
 ## Watching a subset of namespaces
 
-By default the operator watches every namespace, and the chart creates a ClusterRole and a ClusterRoleBinding. The ClusterRole is narrow. It can get, list, watch, update and patch `FerrisKeyCluster` resources with their status and finalizers, and create, patch and delete Services, Secrets, Deployments and Jobs. Those rights hold in every namespace, so the operator can write Secrets anywhere in the cluster.
+By default the operator watches every namespace, and the chart creates a ClusterRole and a ClusterRoleBinding. The ClusterRole grants:
+
+| Resource | Verbs |
+|---|---|
+| `ferriskeyclusters` | get, list, watch |
+| `ferriskeyclusters/status` | get, patch |
+| `ferriskeyclusters/finalizers` | update |
+| Deployments | get, list, watch, create, patch |
+| Jobs | get, list, watch, create |
+| Services, ConfigMaps | get, create, patch |
+| Secrets | get, create |
+
+It has no `delete` verb and cannot list Secrets. The rights hold in every namespace, so the operator can read a Secret whose name it knows anywhere in the cluster.
 
 To confine it, list the namespaces:
 
 ```yaml title="values.yaml"
-operator:
-  watchNamespaces:
-    - team-a
-    - team-b
+watchNamespaces:
+  - team-a
+  - team-b
 ```
 
 With the list set, the chart drops the cluster-wide pair and creates one Role and one RoleBinding in each listed namespace instead. It also sets `WATCH_NAMESPACES` (comma-separated) on the operator Deployment. The operator then watches only those namespaces and ignores a FerrisKeyCluster created anywhere else.
 
-The namespaces must exist when you install the chart, and each name has to be a valid DNS label: the operator refuses to start otherwise. Rendering fails on an empty entry, on a duplicate, and when `common.env` or `operator.env` define `WATCH_NAMESPACES` themselves.
+The namespaces must exist when you install the chart, and each name has to be a valid DNS label: the operator refuses to start otherwise.
+
+## Verifying the operator image
+
+The image `ghcr.io/ferriskey/ferriskey-operator` is built for amd64 and arm64. It carries an SBOM and a provenance attestation, and is signed with cosign keyless. Verifying needs cosign 3 or later:
+
+```bash
+cosign verify ghcr.io/ferriskey/ferriskey-operator:0.1.0 \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  --certificate-identity-regexp '^https://github.com/ferriskey/operator/\.github/workflows/docker\.yaml@'
+```
 
 ## CRD and RBAC ownership
 
