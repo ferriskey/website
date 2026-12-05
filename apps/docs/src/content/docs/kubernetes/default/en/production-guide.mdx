@@ -7,7 +7,7 @@ order: 4
 
 # Production guide
 
-What to change before a FerrisKey deployment carries real users. The examples use the [Helm chart](/en/kubernetes/helm-chart). The [operator](/en/kubernetes/operator) sets a fixed pod spec and cannot apply most of this.
+What to change before a FerrisKey deployment carries real users. The examples use the [Helm chart](/en/kubernetes/helm-chart). The [operator](/en/kubernetes/operator) sets a fixed pod spec: it already applies the probes, the security contexts and the memory limits, and cannot apply the rest.
 
 ## Database
 

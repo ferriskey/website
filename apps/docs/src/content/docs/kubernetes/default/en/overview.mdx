@@ -14,7 +14,7 @@ FerrisKey ships a Helm chart and an operator for Kubernetes. Which one fits depe
 A standard Helm chart with the full Kubernetes surface exposed in its values: probes, security contexts, environment, Ingress or Gateway API routing, a ServiceMonitor.
 :::
 :::card{label="Operator" icon="lucide:bot" href="/en/kubernetes/operator"}
-Declarative management through the `FerrisKeyCluster` custom resource, itself installed with a Helm chart. The pod specs it generates are fixed.
+Declarative management through the `FerrisKeyCluster` custom resource, itself installed with a Helm chart. It handles migrations and upgrades. The pod specs it generates are fixed.
 :::
 :::card{label="Production guide" icon="lucide:shield" href="/en/kubernetes/production-guide"}
 Hardening checklist for production deployments: database TLS, scaling, probes, and what to keep off the public route.
