@@ -19,6 +19,26 @@ export interface ReleaseNoteTranslation {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v0.12.0',
+    publishedAt: '2026-12-05T00:29:20Z',
+    title: 'Login pages that follow dark mode and carry your brand, and a permission that only deletes users',
+    summary:
+      'FerrisKey 0.12.0 is about the login page your users see. A portal theme can hold a second palette that follows the visitor\'s dark mode, a new brand panel block puts a logo, a heading, a few points and links next to the form, and the login and register fields work better with screen readers and password managers. On the admin side, a new delete_users permission removes accounts without the right to create or edit them.',
+    kind: 'major',
+    githubUrl: 'https://github.com/ferriskey/ferriskey/releases/tag/v0.12.0',
+    compareUrl: 'https://github.com/ferriskey/ferriskey/compare/v0.11.0...v0.12.0',
+    highlights: [
+      'Adds an optional dark palette to portal themes. The login portal switches to it when the visitor\'s system is in dark mode, and back without a reload. The theme editor gains a Palette panel that creates the dark palette from the light colours and previews either one. Themes saved before 0.12 keep a single palette and render as they did.',
+      'Adds a brand panel block to the portal builder: an optional logo, a heading, up to 6 points and up to 4 links, placed before, after or above the form. The server checks every panel when a page or a layout is saved: the logo is an image of at most 128 KiB with an alt text, and a link is https or a path on the same site.',
+      'Makes the login and register fields more accessible: labels reach a 4.5:1 contrast, a failed sign-in is linked to its fields for screen readers, and the password reveal button has a 44 px target. Password managers get the right hints, so they offer a generated password on the register and reset-password pages.',
+      'Adds a delete_users permission for jobs that only remove accounts. It deletes users one by one or in bulk, without the right to create, edit or list them, and it cannot remove a second factor. The role editor and the Rust client know it.',
+      'Keeps the email_verified claim of an identity provider on a brokered login when it only comes through userinfo, logs every successful refresh token grant, puts the identity provider buttons inside the default sign-in card, and stops two deployments that share a database from emptying each other\'s token caches.',
+      'The Kubernetes operator leaves this repository for ferriskey/operator, where it starts again from a new codebase. The ferriskey Helm chart, the API and the web app images are published as before.',
+    ],
+    transition:
+      'After two releases about protocols and running a realm, 0.12 looks at the page people actually see. No database migration and no configuration change: upgrading from 0.11.0 is a matter of changing the image tag or the chart version.',
+  },
+  {
     version: 'v0.11.0',
     publishedAt: '2026-12-02T03:14:34Z',
     title: 'Keys and secrets that rotate, a realm that moves between instances, and an account chooser',
@@ -406,6 +426,22 @@ export const latestRelease = releaseNotes[0]
 
 export const releaseNoteTranslations: Record<string, Record<string, ReleaseNoteTranslation>> = {
   fr: {
+    'v0.12.0': {
+      title:
+        'Des pages de login qui suivent le mode sombre et portent votre marque, et une permission qui ne fait que supprimer des utilisateurs',
+      summary:
+        "FerrisKey 0.12.0 s'occupe de la page de login que voient vos utilisateurs. Un thème du portail peut avoir une seconde palette qui suit le mode sombre du visiteur, un nouveau bloc « panneau de marque » place un logo, un titre, quelques points et des liens à côté du formulaire, et les champs de login et d'inscription fonctionnent mieux avec les lecteurs d'écran et les gestionnaires de mots de passe. Côté administration, une nouvelle permission delete_users supprime des comptes sans donner le droit d'en créer ni d'en modifier.",
+      highlights: [
+        "Ajoute une palette sombre facultative aux thèmes du portail. Le portail de login l'utilise quand le système du visiteur est en mode sombre, et revient à la palette claire sans rechargement. L'éditeur de thème gagne un panneau Palette qui crée la palette sombre à partir des couleurs claires et prévisualise l'une ou l'autre. Les thèmes enregistrés avant la 0.12 gardent une seule palette et s'affichent comme avant.",
+        "Ajoute un bloc « panneau de marque » au constructeur du portail : un logo facultatif, un titre, 6 points et 4 liens au plus, placé avant, après ou au-dessus du formulaire. Le serveur vérifie chaque panneau à l'enregistrement d'une page ou d'une mise en page : le logo est une image de 128 Kio au plus avec un texte alternatif, et un lien est en https ou un chemin du même site.",
+        "Rend les champs de login et d'inscription plus accessibles : les libellés atteignent un contraste de 4,5:1, un échec de connexion est relié à ses champs pour les lecteurs d'écran, et le bouton qui affiche le mot de passe a une cible de 44 px. Les gestionnaires de mots de passe reçoivent les bonnes indications et proposent un mot de passe généré sur les pages d'inscription et de réinitialisation.",
+        "Ajoute une permission delete_users pour les tâches qui ne font que supprimer des comptes. Elle supprime des utilisateurs un par un ou en lot, sans le droit d'en créer, d'en modifier ou d'en lister, et ne permet pas de retirer un second facteur. L'éditeur de rôles et le client Rust la connaissent.",
+        "Garde le claim email_verified d'un fournisseur d'identité lors d'un login fédéré quand il n'arrive que par userinfo, journalise chaque refresh token accordé, place les boutons des fournisseurs d'identité dans la carte de connexion par défaut, et empêche deux déploiements qui partagent une base de vider mutuellement leurs caches de tokens.",
+        "L'opérateur Kubernetes quitte ce dépôt pour ferriskey/operator, où il repart d'une nouvelle base de code. Le chart Helm ferriskey et les images de l'API et de l'application web sont publiés comme avant.",
+      ],
+      transition:
+        "Après deux versions consacrées aux protocoles et à la vie d'un realm, la 0.12 regarde la page que les gens voient vraiment. Aucune migration de base de données ni changement de configuration : passer de la 0.11.0 à la 0.12.0 revient à changer le tag de l'image ou la version du chart.",
+    },
     'v0.11.0': {
       title:
         "Des clés et des secrets qui tournent, un realm qui change d'instance et un sélecteur de comptes",
