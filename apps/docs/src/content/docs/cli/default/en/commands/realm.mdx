@@ -189,9 +189,9 @@ When several Zitadel organizations resolve, `--target-realm` is ignored and the 
 
 Each one is covered in [From Supabase](/en/cli/import/supabase).
 
-<Callout variant="warning" title="Supabase is not in a release yet">
+<Callout variant="info" title="Since 0.4.0">
 
-The latest release, 0.3.0, imports from `config`, `keycloak`, and `zitadel` only. The Supabase source, `--source-passwords`, the `--source-include-*` flags, and `--source-preserve-ids` are merged on the `main` branch of [ferriskey-cli](https://github.com/ferriskey/ferriskey-cli), but no release includes them yet. Until one does, build from the repository with `cargo install --git https://github.com/ferriskey/ferriskey-cli`.
+The Supabase source, `--source-passwords`, the `--source-include-*` flags, and `--source-preserve-ids` arrived in `ferris-ctl` 0.4.0. Release 0.3.0 imports from `config`, `keycloak`, and `zitadel` only.
 
 </Callout>
 
@@ -219,7 +219,7 @@ ferris-ctl realm import --from supabase \
 
 ### Dry run and report
 
-`--dry-run` resolves the source and prints what it found without calling FerrisKey, so it needs no context and no login. It still reads the source, so the source credentials must be valid, and a `--source-passwords` file is read too. The table form shows counts: whether there are settings, and how many roles, clients, users, and passwords. With `-o json` or `-o yaml` you get the whole description as an array, with every password hash replaced by `<redacted>`.
+`--dry-run` resolves the source and prints what it found without calling FerrisKey, so it needs no context and no login. It still reads the source, so the source credentials must be valid, and a `--source-passwords` file is read too. The table form shows counts: whether there are settings, and how many roles, clients, users, passwords, and role mappings. Each role mapping is then listed on its own line as `user -> role`, with a client role written `client_id:role`. With `-o json` or `-o yaml` you get the whole description as an array, with every password hash replaced by `<redacted>`.
 
 A real import prints a report of what it created, any warnings, and the secrets of confidential clients. [Import](/en/cli/import/overview#the-import-report) describes it.
 

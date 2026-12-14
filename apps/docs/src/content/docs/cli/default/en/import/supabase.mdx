@@ -9,9 +9,9 @@ order: 5
 
 Supabase is the one source that is users only. It has no client catalogue and no role catalogue to read, so an import brings the accounts across and nothing else: you create the clients and the realm settings yourself afterwards.
 
-<Callout variant="warning" title="Not in a release yet">
+<Callout variant="info" title="Since 0.4.0">
 
-The Supabase source and its flags (`--source-passwords`, `--source-preserve-ids`, and the `--source-include-*` filters) are merged on the `main` branch of [ferriskey-cli](https://github.com/ferriskey/ferriskey-cli), but no release includes them yet. Release 0.3.0 accepts only `config`, `keycloak`, and `zitadel` after `--from`. Until a release catches up, build from the repository with `cargo install --git https://github.com/ferriskey/ferriskey-cli`.
+The Supabase source and its flags (`--source-passwords`, `--source-preserve-ids`, and the `--source-include-*` filters) need `ferris-ctl` 0.4.0 or later. Release 0.3.0 accepts only `config`, `keycloak`, and `zitadel` after `--from`.
 
 </Callout>
 
