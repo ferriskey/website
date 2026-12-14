@@ -57,7 +57,7 @@ ferris-ctl source add keycloak-prod \
 ferris-ctl realm import --source-ref keycloak-prod --target-realm acme
 ```
 
-A stored source holds the connection only. The Supabase options (`--source-passwords`, `--source-preserve-ids`, and the `--source-include-*` flags) are not stored; pass them on each import. The `supabase` kind exists only in builds newer than 0.3.0, see [From Supabase](/en/cli/import/supabase).
+A stored source holds the connection only. The Supabase options (`--source-passwords`, `--source-preserve-ids`, and the `--source-include-*` flags) are not stored; pass them on each import. The `supabase` kind needs `ferris-ctl` 0.4.0 or later, see [From Supabase](/en/cli/import/supabase).
 
 <Callout variant="warning" title="Secrets are stored in plain text">
 

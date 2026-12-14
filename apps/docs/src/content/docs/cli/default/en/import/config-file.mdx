@@ -219,8 +219,8 @@ A file that holds password hashes is as sensitive as the password store it came 
 
 With `id`, the user is created with that UUID, which keeps every identifier that points at the user valid. The import stops with an error if the server creates the user under a different id, or if the id already belongs to another user.
 
-<Callout variant="info" title="Not in release 0.3.0">
+<Callout variant="info" title="Since 0.4.0">
 
-The `credential` and `id` fields on users arrived after release 0.3.0. With 0.3.0 they are ignored like any unknown key. Build from the `main` branch of [ferriskey-cli](https://github.com/ferriskey/ferriskey-cli) to use them.
+The `credential` and `id` fields on users arrived in `ferris-ctl` 0.4.0. Release 0.3.0 ignores them like any unknown key.
 
 </Callout>

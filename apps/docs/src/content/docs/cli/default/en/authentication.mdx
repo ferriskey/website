@@ -96,9 +96,9 @@ ferris-ctl context add ci \
 
 No `login` step is needed. The CLI exchanges the secret for a token on every run and does not cache it.
 
-<Callout variant="warning" title="Known incompatibility with FerrisKey 0.10.0">
+<Callout variant="warning" title="Use ferris-ctl 0.4.0 or later with FerrisKey 0.10.0">
 
-FerrisKey 0.10.0 answers a client-credentials request without a `refresh_token`, since that grant has no session to refresh. `ferris-ctl` 0.3.0 expects the field, so every command run this way ends with `error: http error: error decoding response body`. A fix is proposed in [ferriskey-cli#48](https://github.com/ferriskey/ferriskey-cli/pull/48). Until a release includes it, sign in with `ferris-ctl login`.
+FerrisKey 0.10.0 answers a client-credentials request without a `refresh_token`, since that grant has no session to refresh. `ferris-ctl` 0.3.0 expects the field, so every command run this way ends with `error: http error: error decoding response body`. `ferris-ctl` 0.4.0 accepts the response without it. On 0.3.0, upgrade or sign in with `ferris-ctl login`.
 
 </Callout>
 

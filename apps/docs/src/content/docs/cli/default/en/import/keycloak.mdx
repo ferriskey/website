@@ -44,7 +44,7 @@ ferris-ctl realm import --source-ref kc-prod --target-realm acme
 
 ## What gets imported
 
-The importer reads the realm representation and then `clients`, `roles`, and `users` under `/admin/realms/{realm}`, and maps them like this:
+The importer reads the realm representation and then `clients`, `roles`, `users`, and each user's `role-mappings` under `/admin/realms/{realm}`, and maps them like this:
 
 | Keycloak | FerrisKey |
 |----------|-----------|
@@ -54,13 +54,14 @@ The importer reads the realm representation and then `clients`, `roles`, and `us
 | Clients | Clients with `clientId`, `name`, `enabled`, `protocol`, `serviceAccountsEnabled`, `directAccessGrantsEnabled`, and `redirectUris`. A client with `publicClient` set is `public`, any other is `confidential` |
 | Client roles | Roles scoped to their client, with name and description |
 | Users | Users with username, email, first name, last name, and the email-verified flag |
+| User role mappings (`/users/{id}/role-mappings`) | Role assignments, realm roles and client roles alike |
 
 Only those five realm settings are mapped; every other Keycloak setting keeps the FerrisKey default. Users are read 100 at a time until the list runs out.
 
 ## What does not come across
 
 - Passwords. Keycloak never exports password hashes, so users arrive without credentials.
-- Role assignments. The roles are created, but who holds them is not carried over.
+- Indirect role assignments. Only the roles a user holds directly are read: composite roles are not expanded, and roles inherited from a group are not copied onto the user.
 - Permissions. Roles are created with none, so a role that meant something in Keycloak grants nothing until you set its permissions in FerrisKey.
 - The `enabled` flag of a user. It is not read, so every user is created with FerrisKey's default.
 - Per-client OAuth details: post-logout redirect URIs, web origins, the PKCE requirement, token lifetimes, and the device authorization grant. Clients arrive with FerrisKey's defaults for these and need finishing by hand.
@@ -69,6 +70,21 @@ Only those five realm settings are mapped; every other Keycloak setting keeps th
 
 A client is never created as `system`.
 
-A failed read of one client's roles is swallowed without a message: that client simply arrives with no roles. Compare the role count in the report with what you expect.
+If the roles of one client cannot be read, the import stops with the error Keycloak returned. Release 0.3.0 swallowed that error, and the client arrived with no roles.
 
-Go through the imported realm afterwards and re-establish credentials, permissions, and role assignments. Run `--dry-run -o yaml` first to see precisely what would be created.
+## Role assignments
+
+<Callout variant="info" title="Since 0.4.0">
+
+Role assignments are carried over from `ferris-ctl` 0.4.0. Release 0.3.0 creates the roles but not who holds them.
+
+</Callout>
+
+A mapping to a role the import does not create is skipped, and a `note:` line on stderr names the user and the role. Two kinds of role cannot be written down, because a blueprint reserves `:` as the separator in `client_id:role_name`:
+
+- a realm role whose name contains `:`;
+- a role of a client whose id contains `:`, such as a URN.
+
+A re-run adds the assignments a user is missing and removes none, so a role granted in FerrisKey after the first import stays. `--dry-run` lists each assignment as `user -> role`; `-o json` and `-o yaml` show them in each user's `roles`.
+
+Go through the imported realm afterwards and re-establish credentials, permissions, and the role assignments that came through a group or a composite role. Run `--dry-run -o yaml` first to see precisely what would be created.

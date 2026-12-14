@@ -71,7 +71,7 @@ A real import ends with a report. The table form prints one line per counter, an
 | `passwords_failed` | Hashes the server refused, or skipped because the server has no import endpoint |
 | `already_present` | Things skipped because they already exist: the realm, a role, a client, a redirect URI, a web origin, a user, a role assignment, or a user's password |
 
-Each report also carries `realm`, the name of the realm, and `dry_run`, which is always `false` for a real import. The two `passwords_*` counters are not in release 0.3.0. Two more keys appear only when they have content: `client_secrets` and `warnings`. Each warning is one sentence naming what was skipped or could not be read, such as `user 'alice' already exists, reusing it` or `role 'ops' not found, cannot assign it to user 'bob'`.
+Each report also carries `realm`, the name of the realm, and `dry_run`, which is always `false` for a real import. The two `passwords_*` counters arrived in 0.4.0. Two more keys appear only when they have content: `client_secrets` and `warnings`. Each warning is one sentence naming what was skipped or could not be read, such as `user 'alice' already exists, reusing it` or `role 'ops' not found, cannot assign it to user 'bob'`.
 
 <Callout variant="danger" title="The report prints client secrets">
 
