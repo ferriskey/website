@@ -86,9 +86,10 @@ With no theme at all, or none activated, the portal falls back to its built-in a
 | `POST` | `/realms/{realm_name}/portal/themes` | Create a theme, with empty page trees |
 | `GET` | `/realms/{realm_name}/portal/themes/{theme_id}` | Read one theme |
 | `PUT` | `/realms/{realm_name}/portal/themes/{theme_id}` | Update a theme's name, layout and design tokens |
-| `DELETE` | `/realms/{realm_name}/portal/themes/{theme_id}` | Delete a theme. Answers 400 for the active theme |
+| `DELETE` | `/realms/{realm_name}/portal/themes/{theme_id}` | Delete a theme. Answers 400 for the active theme: deactivate it first |
 | `PUT` | `/realms/{realm_name}/portal/themes/{theme_id}/pages/{page_type}` | Replace one page |
 | `POST` | `/realms/{realm_name}/portal/themes/{theme_id}/activate` | Make this theme the active one |
+| `POST` | `/realms/{realm_name}/portal/themes/deactivate` | Clear the active theme, so the portal renders the built-in pages. The themes are kept. Answers 204, also when no theme is active |
 | `GET` | `/realms/{realm_name}/portal/theme` | Read the realm's theme configuration (legacy single-theme endpoint) |
 | `PUT` | `/realms/{realm_name}/portal/theme` | Update the realm's theme configuration (legacy single-theme endpoint) |
 | `GET` | `/realms/{realm_name}/portal/page-requirements` | The blocks each page must contain |
@@ -168,7 +169,7 @@ Thirteen page types, and every one with required blocks must be valid for activa
 :::
 
 :::step{title="Activate"}
-One call, and it takes effect for the next request. Activation is reversible: activate the previous theme to roll back.
+One call, and it takes effect for the next request. Activation is reversible: activate the previous theme to roll back, or deactivate the theme to return to the built-in pages.
 :::
 ::::
 
