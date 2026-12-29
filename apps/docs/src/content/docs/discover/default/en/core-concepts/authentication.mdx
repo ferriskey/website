@@ -45,7 +45,7 @@ This endpoint returns a JSON document that OIDC clients can read automatically. 
 | `end_session_endpoint` | Where RP-initiated logout goes |
 | `device_authorization_endpoint` | Where a browserless device starts the device flow |
 | `grant_types_supported` | `authorization_code`, `refresh_token`, `client_credentials`, `password`, the device code grant and the token exchange grant |
-| `token_endpoint_auth_methods_supported` | `none`, `client_secret_basic`, `client_secret_post` |
+| `token_endpoint_auth_methods_supported` | `none`, `client_secret_basic`, `client_secret_post`, `client_secret_jwt`, `private_key_jwt`, and the two certificate methods when [mutual TLS](/en/discover/guides/mutual-tls) is on |
 | `code_challenge_methods_supported` | `S256` |
 | `scopes_supported` | The client scopes of the realm |
 | `backchannel_logout_supported`, `backchannel_logout_session_supported` | Both `true`. See [back-channel logout](/en/discover/core-concepts/backchannel-logout) |
@@ -217,15 +217,18 @@ If the client, the realm or the redirect URI is not valid, FerrisKey does not re
 
 `POST /realms/{realm}/protocol/openid-connect/token` takes an `application/x-www-form-urlencoded` body and serves every grant above.
 
-A client authenticates in one of three ways, the ones listed in `token_endpoint_auth_methods_supported`:
+A client authenticates with one of the methods listed in `token_endpoint_auth_methods_supported`:
 
 | Method | How |
 |---|---|
 | `none` | A public client sends `client_id` in the body |
 | `client_secret_basic` | HTTP Basic, `client_id` as the user name and the secret as the password |
 | `client_secret_post` | `client_id` and `client_secret` in the body |
+| `client_secret_jwt` | A JWT signed with the client secret, in `client_assertion` |
+| `private_key_jwt` | A JWT signed with the client's private key, in `client_assertion`. FerrisKey checks it against the client's `jwks` or `jwks_uri` |
+| `tls_client_auth`, `self_signed_tls_client_auth` | A client certificate. Available when the deployment handles [mutual TLS](/en/discover/guides/mutual-tls) |
 
-Assertion-based methods such as `private_key_jwt` are not supported. When a request carries both a Basic header and body fields, the header wins. Basic credentials are form-decoded as RFC 6749 requires, so a secret containing `+` or `%` must be percent-encoded before it is base64-encoded.
+When a request carries both a Basic header and body fields, the header wins. Basic credentials are form-decoded as RFC 6749 requires, so a secret containing `+` or `%` must be percent-encoded before it is base64-encoded.
 
 Errors follow RFC 6749 §5.2: a JSON body with `error` and `error_description`. `invalid_client` is a `401` with `WWW-Authenticate: Basic`; `invalid_request`, `invalid_grant`, `invalid_scope`, `invalid_target`, `unauthorized_client` and `unsupported_grant_type` are `400`. Every response, successful or not, carries `Cache-Control: no-store` and `Pragma: no-cache`.
 

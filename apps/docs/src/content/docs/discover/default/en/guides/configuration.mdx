@@ -90,6 +90,20 @@ Both variables are required together. Set neither to serve plain HTTP and termin
 | `SERVER_TLS_CERT` | unset | Path to the certificate file, in PEM format |
 | `SERVER_TLS_KEY` | unset | Path to the private key file, in PEM format |
 
+### Client certificates
+
+These turn on client certificate handling, for clients that authenticate with [mutual TLS](/en/discover/guides/mutual-tls). It is off when neither `SERVER_CLIENT_CERT_HEADER` nor `SERVER_TLS_CLIENT_AUTH` is set.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SERVER_TLS_CLIENT_AUTH` | `none` | Whether FerrisKey asks for a certificate when it terminates TLS itself: `none`, `request` or `required`. Needs `SERVER_TLS_CERT` |
+| `SERVER_MTLS_PORT` | unset | Second port that asks for the certificate, so that `SERVER_PORT` never does. Needs `SERVER_TLS_CLIENT_AUTH` |
+| `SERVER_CLIENT_CERT_HEADER` | unset | Header in which a proxy forwards the certificate |
+| `SERVER_CLIENT_CERT_TRUSTED_PROXIES` | unset | IP addresses or CIDR networks allowed to set that header, comma-separated. Required with the header |
+| `SERVER_CLIENT_CERT_PORT` | unset | The only port on which the header is read. Required with the header, and different from the other ports |
+| `SERVER_MTLS_PUBLIC_URL` | unset | The `https` origin where clients present a certificate, published as `mtls_endpoint_aliases`. Needs `SERVER_PUBLIC_URL` |
+| `REVOCATION_ALLOW_PRIVATE_ENDPOINTS` | `false` | Allow CRL and OCSP addresses that resolve to a private or loopback address |
+
 ### Caching
 
 | Variable | Default | Description |
@@ -208,6 +222,10 @@ The API validates its configuration at start and exits, printing the reason, whe
 | `WEBAPP_URL_FROM_REQUEST` | It is on and `WEBAPP_ALLOWED_HOSTS` is empty or holds an entry that is not `host`, `host:port` or `*.domain` |
 | `ACTIVE_OBSERVABILITY` | It is on and `OTLP_ENDPOINT` or `METRICS_ENDPOINT` is missing |
 | `SERVER_TLS_CERT`, `SERVER_TLS_KEY` | Only one of them is set |
+| `SERVER_TLS_CLIENT_AUTH` | It is `request` or `required` without `SERVER_TLS_CERT` |
+| `SERVER_MTLS_PORT` | `SERVER_TLS_CLIENT_AUTH` is `none`, or the port is also `SERVER_PORT` |
+| `SERVER_CLIENT_CERT_HEADER` | The trusted proxies or the port are missing, a proxy entry matches every address, or the port is also `SERVER_PORT` or `SERVER_MTLS_PORT` |
+| `SERVER_MTLS_PUBLIC_URL` | It is not an `https` origin, `SERVER_PUBLIC_URL` is missing, or client certificate handling is off |
 | `SERVER_TOKEN_MAX_IN_FLIGHT` | The value is 0 |
 
 A data migration that fails also stops the start. See [Upgrading](/en/discover/getting-started#upgrading-ferriskey).

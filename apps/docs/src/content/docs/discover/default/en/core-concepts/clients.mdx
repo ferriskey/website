@@ -63,6 +63,10 @@ A disabled client keeps its whole configuration and rejects every request, which
 | `token_exchange_enabled` | Allow the RFC 8693 token exchange grant. `false` by default |
 | `backchannel_logout_uri` | Where FerrisKey POSTs a logout token when a session this client took part in ends. Unset by default, which opts out. See [back-channel logout](/en/discover/core-concepts/backchannel-logout) |
 | `backchannel_logout_session_required` | Records that the client needs the `sid` claim in its logout tokens. `true` by default, and FerrisKey always sends `sid` |
+| `token_endpoint_auth_method` | How the client [authenticates at the token endpoint](#authenticating-at-the-token-endpoint) |
+| `jwks`, `jwks_uri` | Public keys of a client that uses `private_key_jwt` or `self_signed_tls_client_auth`, inline or at a URL. Set one of the two |
+| `certificate_subject` | Subject expected in the certificate of a `tls_client_auth` client |
+| `tls_client_certificate_bound_access_tokens` | Bind access tokens to the client's certificate. `false` by default |
 | `consent_required` | Ask the user's consent when the client requests optional scopes. `false` by default |
 | `registration_source` | `admin`, `dynamic` or `metadata_document` |
 
@@ -70,7 +74,10 @@ A disabled client keeps its whole configuration and rejects every request, which
 
 ## Authenticating at the token endpoint
 
-A confidential client proves who it is with `client_secret_basic` (an HTTP Basic header) or `client_secret_post` (`client_id` and `client_secret` in the form body). A public client sends only its `client_id`, which discovery lists as `none`. Those three are the whole list: `private_key_jwt` and the other assertion-based methods are not supported.
+A confidential client proves who it is with `client_secret_basic` (an HTTP Basic header) or `client_secret_post` (`client_id` and `client_secret` in the form body). A public client sends only its `client_id`, which discovery lists as `none`. A confidential client can also use a method that sends no secret over the wire, set in `token_endpoint_auth_method`:
+
+- `client_secret_jwt` and `private_key_jwt`: a signed JWT in `client_assertion`.
+- `tls_client_auth` and `self_signed_tls_client_auth`: a client certificate. See [mutual TLS](/en/discover/guides/mutual-tls).
 
 The username and password of a Basic header are form-decoded, as RFC 6749 §2.3.1 requires. A secret that contains `+` or `%` must therefore be percent-encoded before it is base64-encoded, or FerrisKey reads a different secret than the one you meant to send.
 

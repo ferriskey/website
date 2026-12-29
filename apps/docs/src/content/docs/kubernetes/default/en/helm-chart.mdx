@@ -104,6 +104,10 @@ Both route `/` to the console and `api.server.rootPath` (`/api` by default) to t
 
 `api.webapp.url` and `webapp.api.url` are derived from `publicHost`, the protocol and the root path, so you only set them when you serve the two on separate hosts. The derived URLs start with `https://`. If you serve plain HTTP, set `api.webapp.protocol` and `webapp.api.protocol` to `http`.
 
+### Client certificates
+
+`api.server.clientCertificate` lets clients authenticate with a certificate on a second host. The chart opens a separate port on the API Service and adds a second Ingress or HTTPRoute for that host. [Mutual TLS](/en/discover/guides/mutual-tls#helm-values) has a complete example, and the header rules your proxy must follow.
+
 ### The console and the API URL
 
 The console is a static site. When it loads, the browser reads `/config.json`, which the chart mounts from a ConfigMap (`<release>-webapp-config`) with the value of `webapp.api.url`, and sends every API call to that address. The container also receives the value as `API_URL`. At startup its entrypoint takes the origin of that URL (scheme, host and port) and adds it to the `connect-src` directive of the content security policy the console serves. That directive allows the console's own origin and that one, nothing else.
@@ -183,6 +187,13 @@ The chart exposes the full Kubernetes surface for every workload: probes, securi
 | `api.server.port` | `3333` | Port the API listens on |
 | `api.server.rootPath` | `/api` | Path prefix of every route, including `/metrics` and the API documentation. Change it and the probe paths need updating too |
 | `api.server.allowedOrigins` | `[]` | Browser origins allowed on every route |
+| `api.server.clientCertificate.header` | `nil` | Header in which the proxy forwards the client certificate. Setting it turns on [mutual TLS](/en/discover/guides/mutual-tls) |
+| `api.server.clientCertificate.port` | `3334` | The only port on which the API reads that header |
+| `api.server.clientCertificate.trustedProxies` | `[]` | Addresses or networks allowed to set the header. Required with `header` |
+| `api.server.clientCertificate.host` | `nil` | Host where clients present their certificate. Sets `SERVER_PUBLIC_URL` and `SERVER_MTLS_PUBLIC_URL` |
+| `api.server.clientCertificate.revocationAllowPrivateEndpoints` | `false` | Allow CRL and OCSP addresses on a private network |
+| `gatewayAPI.httpRoute.mtls.parentRefs` | `gatewayAPI.httpRoute.parentRefs` | Listener of the mTLS host |
+| `ingress.mtls.tls`, `ingress.mtls.annotations` | `[]`, `{}` | TLS and controller settings of the mTLS Ingress. `tls` is required when the Ingress is enabled |
 | `api.webapp.url` | `nil` | Console URL, passed as `WEBAPP_URL`. Computed from `publicHost` when unset |
 | `api.webapp.protocol` | `https` | Scheme used for the computed console URL. Ignored when `api.webapp.url` is set |
 | `api.log.filter` | `info` | Log filter directives |
