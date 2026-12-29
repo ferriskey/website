@@ -103,10 +103,10 @@ For any OpenID Connect provider (Okta, Auth0, Azure AD, Keycloak), pick Custom P
 | Token URL | `token_endpoint` |
 | Userinfo URL | `userinfo_endpoint` |
 | Scopes | Typically `openid email profile` |
-| `jwks_url` (API only) | `jwks_uri` |
-| `issuer` (API only) | `issuer` |
+| JWKS URL (`jwks_url`) | `jwks_uri` |
+| Issuer (`issuer`) | `issuer` |
 
-The console form does not have fields for `jwks_url` and `issuer`. Set them in the provider's `config` through the API when you want FerrisKey to verify the ID token instead of calling the userinfo endpoint. They only take effect together. See [ID token or userinfo](/en/modules/abyss/overview#id-token-or-userinfo).
+Set the JWKS URL and the issuer when you want FerrisKey to verify the ID token. They only take effect together. See [ID token or userinfo](/en/modules/abyss/overview#id-token-or-userinfo).
 
 <Callout variant="warning" title="Provider endpoints must be public">
 
@@ -137,6 +137,7 @@ Only the fields you send change. The body accepts `display_name`, `enabled`, `st
 | `userinfo_url` | Replaced when sent. An empty string removes it |
 | `scopes` | Replaced when sent, as a space-separated string. An empty string is accepted and sends no scope |
 | `use_pkce` | Replaced when sent |
+| `email_verified_claim` | Replaced when sent. `null` or an empty string goes back to `email_verified`. See [another claim for verified emails](/en/modules/abyss/overview#another-claim-for-verified-emails) |
 
 You can also send a whole `config` object. It replaces the stored configuration, and any of the fields above in the same request are merged into it. Do not send back a `config` you read from the API: it carries `***` as the secret, and FerrisKey would store those three characters as the new secret. To change one value, send the field on its own.
 
@@ -182,6 +183,13 @@ GET  /realms/{realm_name}/broker/{alias}/endpoint
 ```
 
 Permissions for the provider endpoints: `view_identity_providers` or `manage_identity_providers` to read, `manage_identity_providers` to create, update or delete. `manage_realm` grants both.
+
+A few changes decide which account a login reaches, so they need `manage_realm` and answer 403 without it:
+
+- turning on `trust_email`, at creation or later;
+- changing the configuration of an existing provider, except its client secret, its scopes and `use_pkce`.
+
+[Mappers](/en/modules/abyss/mappers#permissions) have their own rules.
 
 ### Links on a user
 

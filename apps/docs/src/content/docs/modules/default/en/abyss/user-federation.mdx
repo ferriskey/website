@@ -2,7 +2,7 @@
 title: User federation
 description: "Connect an LDAP or Active Directory tree to a realm: connection, search, synchronisation and sign-in."
 icon: folder-tree
-order: 43
+order: 44
 ---
 
 # User federation
@@ -51,9 +51,9 @@ Disabling a provider takes the directory out of the loop, and locks its accounts
 | Bind credential | The service account's password. Stored as sent and never returned: reads show `********` |
 | Use TLS | Encrypts the connection to the directory |
 
-<Callout variant="warning" title="The bind credential is not encrypted">
+<Callout variant="warning" title="Encrypt the bind credential">
 
-The credential lives in the provider's `config`, under `bind.bind_password_encrypted`. Despite that name, nothing encrypts it. The console base64-encodes the value before it sends it, and that is an encoding, not protection. The server decodes the value as base64 when it can and uses it as it is otherwise, so send the base64 form when you create a provider through the API. `SECRETS_ENCRYPTION_KEYS` does not cover this column. Treat the credential as a clear-text secret, give the service account read-only rights, and see [Secrets at rest](/en/discover/guides/secrets-at-rest).
+The credential lives in the provider's `config`, under `bind.bind_password_encrypted`. FerrisKey encrypts it in the database only when `SECRETS_ENCRYPTION_KEYS` is set, and stores it as sent otherwise. The console base64-encodes the value before it sends it, and that is an encoding, not protection. The server decodes the value as base64 when it can and uses it as it is otherwise, so send the base64 form when you create a provider through the API. Give the service account read-only rights, and see [Secrets at rest](/en/discover/guides/secrets-at-rest).
 
 </Callout>
 
