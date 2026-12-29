@@ -1,0 +1,337 @@
+---
+title: Mutual TLS
+description: "Authenticate OAuth clients with X.509 certificates and bind access tokens to them (RFC 8705), with FerrisKey terminating TLS or behind nginx or Envoy."
+icon: shield-check
+order: 30
+---
+
+# Mutual TLS
+
+With mutual TLS, a client proves who it is with an X.509 certificate instead of a secret. FerrisKey can also bind the access tokens it issues to that certificate, so a stolen token is refused without the matching key. Both follow [RFC 8705](https://www.rfc-editor.org/rfc/rfc8705) and need FerrisKey 0.13.0 or later.
+
+This covers applications, not people. Signing a user in with a certificate or a smart card is not supported.
+
+Certificate handling is off by default. While it is off, FerrisKey reads no certificate and refuses to save a client that needs one.
+
+## Choose where TLS ends
+
+| Setup | The certificate comes from | Turn it on with |
+|---|---|---|
+| FerrisKey terminates TLS | The TLS handshake | `SERVER_TLS_CLIENT_AUTH` |
+| A proxy terminates TLS | A header the proxy sets, read on a separate port | `SERVER_CLIENT_CERT_HEADER`, `SERVER_CLIENT_CERT_TRUSTED_PROXIES`, `SERVER_CLIENT_CERT_PORT` |
+
+In both setups, give certificates their own host, such as `mtls.auth.example.com`. A browser that is asked for a certificate may show a prompt, so the public host should never ask.
+
+`SERVER_MTLS_PUBLIC_URL` publishes that host in the discovery document under `mtls_endpoint_aliases`. Clients that support RFC 8705 read it there. It needs `SERVER_PUBLIC_URL`, and it must be an `https` origin.
+
+## FerrisKey terminates TLS
+
+```bash
+SERVER_TLS_CERT=/etc/ferriskey/tls.crt
+SERVER_TLS_KEY=/etc/ferriskey/tls.key
+SERVER_TLS_CLIENT_AUTH=request
+SERVER_MTLS_PORT=3443
+SERVER_PUBLIC_URL=https://auth.example.com
+SERVER_MTLS_PUBLIC_URL=https://mtls.auth.example.com
+```
+
+`SERVER_TLS_CLIENT_AUTH` takes three values:
+
+| Value | Effect |
+|---|---|
+| `none` | Never asks for a certificate. The default |
+| `request` | Asks, and still accepts a connection without one |
+| `required` | Refuses the handshake without one |
+
+`SERVER_MTLS_PORT` opens a second port that asks for the certificate, and `SERVER_PORT` then never does. Without it the setting applies to `SERVER_PORT`, where `required` also locks out browsers and health probes.
+
+`SERVER_MTLS_PUBLIC_URL` is the address clients use, not the port FerrisKey listens on. In this example, a load balancer or a firewall rule has to send port 443 of `mtls.auth.example.com` to port 3443 without terminating TLS. If clients connect to the port directly, use `https://mtls.auth.example.com:3443` instead.
+
+The handshake accepts any certificate whose key the client holds. Whether FerrisKey trusts it is decided later, for each realm.
+
+## Behind a proxy
+
+The proxy asks for the certificate and forwards it in a header:
+
+```bash
+SERVER_CLIENT_CERT_HEADER=Client-Cert
+SERVER_CLIENT_CERT_TRUSTED_PROXIES=10.0.12.4
+SERVER_CLIENT_CERT_PORT=3334
+SERVER_PUBLIC_URL=https://auth.example.com
+SERVER_MTLS_PUBLIC_URL=https://mtls.auth.example.com
+```
+
+The first three go together. The port must differ from `SERVER_PORT` and `SERVER_MTLS_PORT`: FerrisKey reads the header on that port only, and only from an address in `SERVER_CLIENT_CERT_TRUSTED_PROXIES`.
+
+The value is either an RFC 9440 byte sequence (the base64 of the DER certificate between two colons) or a percent-encoded PEM certificate. Bare base64 and Envoy's `x-forwarded-client-cert` format are not read.
+
+:::callout{variant="danger" title="Remove the header the client sent"}
+A certificate is public. If a `Client-Cert` header written by the client reaches the certificate port through the proxy, that client authenticates without holding the key. The proxy must discard the incoming header on every request, including the requests that carry no certificate. [Run the forged header check](#check-the-proxy) before you rely on the setup.
+:::
+
+The proxy has to:
+
+1. Ask for a certificate on the mTLS host only, without requiring it and without validating its chain. FerrisKey validates it against the realm.
+2. Remove any incoming `Client-Cert` header, then set it from the certificate of the connection.
+3. Send the public host as `Host` and set `X-Forwarded-Proto: https`. The issuer comes from `SERVER_PUBLIC_URL` when it is set, and from these two headers otherwise.
+4. Be the only way to reach the certificate port.
+
+Every address in `SERVER_CLIENT_CERT_TRUSTED_PROXIES` can authenticate as any certificate client. List the proxy, not the pod network of the cluster. If the proxy has no stable address, list the smallest network that holds it and restrict the port with a NetworkPolicy. FerrisKey refuses `0.0.0.0/0` and `::/0`, and logs a warning for a network wider than /16 (IPv4) or /48 (IPv6).
+
+### nginx
+
+```nginx title="nginx.conf"
+server {
+  listen 443 ssl;
+  server_name mtls.auth.example.com;
+
+  ssl_certificate     /etc/nginx/tls/mtls.crt;
+  ssl_certificate_key /etc/nginx/tls/mtls.key;
+  ssl_verify_client   optional_no_ca;
+
+  location / {
+    proxy_pass http://ferriskey-api:3334;
+    proxy_set_header Client-Cert $ssl_client_escaped_cert;
+    proxy_set_header Host auth.example.com;
+    proxy_set_header X-Forwarded-Proto https;
+  }
+}
+```
+
+`proxy_set_header` replaces what the client sent, and with no certificate the variable is empty and nginx sends no header. nginx answers 400 itself to an expired certificate, so that request never reaches FerrisKey.
+
+### Envoy
+
+Envoy leaves a header alone when the value to write is empty. Overwriting `Client-Cert` is therefore not enough: with no certificate on the connection, the value sent by the client goes through. Remove the header first, then add it.
+
+```yaml title="envoy.yaml, route configuration of the mTLS listener"
+request_headers_to_remove: [client-cert]
+request_headers_to_add:
+  - header:
+      key: Client-Cert
+      value: "%DOWNSTREAM_PEER_CERT%"
+    append_action: OVERWRITE_IF_EXISTS_OR_ADD
+```
+
+On the TLS context of the same listener, ask for a certificate without requiring or validating one. Set `host_rewrite_literal` to the public host on the route.
+
+```yaml title="envoy.yaml, DownstreamTlsContext"
+require_client_certificate: false
+common_tls_context:
+  validation_context:
+    trusted_ca:
+      filename: /etc/envoy/ca.crt
+    trust_chain_verification: ACCEPT_UNTRUSTED
+```
+
+### Envoy Gateway
+
+The Gateway needs a listener of its own for the mTLS host:
+
+```yaml title="gateway.yaml"
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: iam
+  namespace: ferriskey
+spec:
+  gatewayClassName: envoy
+  listeners:
+    - name: https
+      hostname: auth.example.com
+      port: 443
+      protocol: HTTPS
+      tls:
+        certificateRefs:
+          - name: auth-example-com-tls
+    - name: mtls
+      hostname: mtls.auth.example.com
+      port: 443
+      protocol: HTTPS
+      tls:
+        certificateRefs:
+          - name: mtls-auth-example-com-tls
+```
+
+A `ClientTrafficPolicy` on that listener asks for the certificate and writes the header. `mutations` apply in order, so the removal comes first. The shorter `set` form has the problem described above and lets a forged header through.
+
+```yaml title="client-traffic-policy.yaml"
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: iam-mtls
+  namespace: ferriskey
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: iam
+      sectionName: mtls
+  tls:
+    clientValidation:
+      mode: Request
+  headers:
+    earlyRequestHeaders:
+      mutations:
+        - remove: Client-Cert
+        - write:
+            action: Set
+            header:
+              name: Client-Cert
+              value: "%DOWNSTREAM_PEER_CERT%"
+```
+
+This policy was tested with Envoy Gateway 1.10.1.
+
+### Helm values
+
+The chart sets the variables, opens the certificate port on the API Service and adds a route for the mTLS host:
+
+```yaml title="values.yaml, Gateway API"
+publicHost: auth.example.com
+
+gatewayAPI:
+  httpRoute:
+    enabled: true
+    parentRefs:
+      - name: iam
+        sectionName: https
+    mtls:
+      parentRefs:
+        - name: iam
+          sectionName: mtls
+
+api:
+  server:
+    allowedOrigins:
+      - https://auth.example.com
+    clientCertificate:
+      header: Client-Cert
+      trustedProxies:
+        - 10.0.12.4 # address of the Envoy pods
+      host: mtls.auth.example.com
+```
+
+The route of the mTLS host rewrites `Host` to `publicHost`. The chart also sets `SERVER_PUBLIC_URL` and `SERVER_MTLS_PUBLIC_URL`, so do not repeat them in `api.env`.
+
+With an Ingress, set `ingress.mtls.tls`, which the chart requires, and put the proxy settings in `ingress.mtls.annotations`, in the syntax of your controller.
+
+## Register a client
+
+Pick one of the two methods in the client's authentication settings, or set `token_endpoint_auth_method` through the API. A client that uses one of them can no longer authenticate with a secret or a signed assertion.
+
+| Method | In the console | Trusts |
+|---|---|---|
+| `tls_client_auth` | Client certificate (CA-issued) | A certificate issued by a CA of the realm, with the registered subject |
+| `self_signed_tls_client_auth` | Client certificate (self-signed) | A certificate whose key is registered on the client |
+
+### Certificates issued by a CA
+
+First add the CA to the realm. In the console, open **Realm Settings**, then the **Certificates** tab, and choose **Add trust anchor**. Through the API:
+
+```bash
+jq -n --rawfile pem ca.crt '{name: "Partners CA", certificate_pem: $pem}' |
+  curl -X POST https://auth.example.com/api/realms/acme/trust-anchors \
+    -H "Authorization: Bearer $TOKEN" \
+    -H "Content-Type: application/json" \
+    -d @-
+```
+
+This needs the right to manage the realm. A realm holds up to 50 trust anchors, and each one is trusted in its own realm only. Register the CA that signs the client certificates directly: the header carries no intermediate certificate. FerrisKey refuses an expired CA, an RSA key outside 2048 to 8192 bits, and an RSASSA-PSS key.
+
+Then give the client the subject to expect:
+
+```json
+{
+  "token_endpoint_auth_method": "tls_client_auth",
+  "certificate_subject": {
+    "kind": "subject_dn",
+    "value": "CN=billing,O=Example"
+  }
+}
+```
+
+| Kind | Compared with |
+|---|---|
+| `subject_dn` | The distinguished name, in RFC 4514 order |
+| `subject_dn_pattern` | A regular expression that must match the whole distinguished name. FerrisKey extension, not available in dynamic registration |
+| `san_dns`, `san_uri`, `san_ip`, `san_email` | A subject alternative name of that type |
+
+Read the name from the issued certificate rather than from the signing request, because a CA may reorder it:
+
+```bash
+openssl x509 -in client.crt -noout -subject -nameopt RFC2253
+```
+
+### Self-signed certificates
+
+Register the public key in the client's `jwks`, or publish it at a `jwks_uri`. A key with an `x5c` member matches that exact certificate. Without `x5c`, any certificate with the same public key matches.
+
+FerrisKey does not read the validity period of a self-signed certificate, as RFC 8705 allows. To withdraw one, remove its key from the client.
+
+### Request a token
+
+```bash
+curl --cert client.crt --key client.key \
+  https://mtls.auth.example.com/api/realms/acme/protocol/openid-connect/token \
+  -d grant_type=client_credentials \
+  -d client_id=billing
+```
+
+The certificate does not name the client, so `client_id` is always required. A missing or refused certificate gets `401` with `invalid_client`.
+
+## Check revocation
+
+Each trust anchor can name a CRL (`crl_url`) and an OCSP responder (`ocsp_url`). FerrisKey asks the responder first and falls back to the CRL. With neither, revocation is not checked.
+
+When the status cannot be read, the certificate is refused. Turn on **Accept unknown revocation status** (`accept_unknown_revocation_status`) to accept it instead, at the cost of missing a revocation during an outage.
+
+FerrisKey does not call these addresses when they resolve to a private or loopback address. If your CA publishes on an internal network, set `REVOCATION_ALLOW_PRIVATE_ENDPOINTS=true`. Realm administrators choose the addresses, so leave it off when you do not trust them with your internal network.
+
+## Bind tokens to the certificate
+
+Turn on **Certificate-bound access tokens** on the client (`tls_client_certificate_bound_access_tokens`). Its access tokens then carry the thumbprint of the certificate used to obtain them:
+
+```json
+{
+  "cnf": {
+    "x5t#S256": "bwcK0esc3ACC3DB2Y5_lESsXE8o9ltc05O89jdN-dg2"
+  }
+}
+```
+
+This works with any authentication method, including a secret, as long as the request also presents a certificate. Without one, the token request gets `invalid_request`.
+
+FerrisKey refuses a bound token at `userinfo`, at the administration API and in a [token exchange](/en/discover/core-concepts/token-exchange) unless the request presents the same certificate. Call these on the mTLS host.
+
+Your own APIs have to check the binding themselves: compare `cnf.x5t#S256`, from the token or from introspection, with the SHA-256 thumbprint of the certificate on the connection. Introspection returns `cnf` and does not check it.
+
+The built-in console and account clients cannot use bound tokens.
+
+## Require certificates in a realm
+
+The **Certificates** tab of the realm settings has two rules, which are also fields of `PUT /realms/{realm_name}/settings`:
+
+| Rule | Setting |
+|---|---|
+| Require certificate authentication | `require_client_certificate_authentication` |
+| Require certificate-bound access tokens | `require_certificate_bound_access_tokens` |
+
+They apply to confidential OpenID Connect clients. Public and SAML clients are not affected. A client that breaks a rule gets `unauthorized_client` when it asks for a token, so move the existing clients over before you turn a rule on.
+
+## Check the proxy
+
+Send the real certificate of a registered client in the header, without presenting it in the handshake:
+
+```bash
+FORGED=":$(openssl x509 -in client.crt -outform DER | openssl base64 -A):"
+
+curl -i https://mtls.auth.example.com/api/realms/acme/protocol/openid-connect/token \
+  -H "Client-Cert: $FORGED" \
+  -d grant_type=client_credentials \
+  -d client_id=billing
+```
+
+The answer must be `401` with `invalid_client`. A `200` means the proxy forwards the header of the client: anyone who has a copy of the certificate can authenticate. Close the mTLS host until it is fixed.
+
+Use a client that gets a token with `--cert` and `--key`. Otherwise a `401` proves nothing. Run the check again after each change to the proxy.

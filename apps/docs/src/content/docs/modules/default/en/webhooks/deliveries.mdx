@@ -39,7 +39,7 @@ The list is paginated, as described in [API listings](/en/discover/guides/api-li
 | `next_attempt_at` | When the worker will try again. Absent once the delivery is terminal |
 | `last_attempt_at` | When the last attempt ran |
 | `last_status_code` | HTTP status returned by your endpoint, when it answered at all |
-| `last_error_code` | Why the attempt failed. A failing HTTP answer reads `http_<status>`; any other code means there was no usable response |
+| `last_error_code` | Why the attempt failed. A failing HTTP answer reads `http_<status>`; any other code means there was no usable response. `secret_unavailable` means FerrisKey could not decrypt the signing secret of the webhook, so check `SECRETS_ENCRYPTION_KEYS` |
 | `last_error_detail` | Reserved for free-text detail on the error. FerrisKey leaves it empty in 0.10.0 |
 | `created_at`, `updated_at` | Row timestamps |
 

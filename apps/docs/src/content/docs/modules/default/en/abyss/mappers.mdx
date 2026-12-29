@@ -1,0 +1,124 @@
+---
+title: Mappers
+description: "Turn the claims of an identity provider into roles, organization groups, user attributes and names when a user signs in through it."
+icon: shuffle
+order: 42
+---
+
+# Identity provider mappers
+
+A mapper reads the claims an identity provider returns and applies them to the FerrisKey user: a role, an organization group, a user attribute, or the first and last name. It is attached to one provider and runs when a user signs in through it.
+
+Without a mapper, a brokered login creates the user with the [fixed profile fields](/en/modules/abyss/overview#profile-mapping) and grants nothing from the claims.
+
+## Where the claims come from
+
+A mapper sees the claims of the verified ID token with the userinfo claims on top. When both carry the same claim, userinfo wins, except for `sub`, `iss`, `aud`, `exp`, `iat` and `nonce`. The claims are not stored and not logged.
+
+As soon as a provider has one mapper and a `userinfo_url`, FerrisKey calls userinfo on every sign-in, even when an ID token was verified. If that call fails, or returns another subject than the ID token, the mappers are skipped for that sign-in and the user still signs in.
+
+A claim is named by its path. Dots separate the levels: `resource_access.my-app.roles` reads nested objects. Write `\.` for a dot that belongs to the claim name, and `\\` for a backslash. A claim named `https://example.com/groups` is written `https://example\.com/groups`.
+
+## Mapper types
+
+| Type | Console label | What it does | `config` |
+|---|---|---|---|
+| `claim-to-role` | Claim to role | Grants a role when the conditions match | `conditions`, `role_id` |
+| `hardcoded-role` | Hardcoded role | Grants a role to every user of the provider | `role_id` |
+| `claim-to-group` | Claim to group | Adds the user to a group of an organization when the conditions match, and to the organization itself | `conditions`, `organization_id`, `group_id` |
+| `claim-to-attribute` | Claim to user attribute | Copies a claim into a user attribute | `claim`, `attribute` (1 to 255 characters) |
+| `claim-to-property` | Claim to user property | Copies a claim into the first or last name | `claim`, `property`: `firstname` or `lastname` |
+
+A field that the type does not know is refused.
+
+### Conditions
+
+`claim-to-role` and `claim-to-group` take a list of at least one condition, and all of them have to match. A condition has a `claim`, a `match` and a `value`:
+
+| `match` | True when |
+|---|---|
+| `equals` | The claim is a string, number or boolean whose text equals `value` |
+| `contains` | The claim is an array that holds `value`, or a string that contains it |
+| `regex` | The expression matches the whole claim. At most 1024 bytes |
+
+A claim that is missing never matches.
+
+## Import or force
+
+`sync_mode` says when the mapper runs.
+
+| Mode | Runs | When the claim no longer matches |
+|---|---|---|
+| `import` (default) | Once, at the login that links the user to the provider | Nothing is removed |
+| `force` | At every login through the provider | What this mapper granted is removed |
+
+`force` only removes what the mapper itself granted. A role the user already had before the mapper ran stays. A role that an administrator grants again by hand while the mapper owns it is removed with the mapper's own grant. A first or last name set by a mapper is never cleared, and neither is the organization membership added by `claim-to-group`.
+
+:::callout{variant="info" title="Users who signed in before the mapper existed"}
+An `import` mapper does not reach users who are already linked to the provider. Use `force` for them: it applies at their next login.
+:::
+
+## Create a mapper
+
+In the console, open **Identity Providers**, select the provider, then the **Mappers** tab and **Add a mapper**.
+
+Through the API, this mapper grants a role to the members of a group in the provider:
+
+```json title="POST /realms/acme/identity-providers/okta/mappers"
+{
+  "name": "engineering",
+  "type": "claim-to-role",
+  "sync_mode": "force",
+  "config": {
+    "conditions": [
+      { "claim": "groups", "match": "contains", "value": "engineering" }
+    ],
+    "role_id": "01914b3c-9a10-7f5a-b456-00000000b001"
+  }
+}
+```
+
+The provider has to send the claim. Most of them only return groups when a scope or a setting asks for it.
+
+```text
+GET    /realms/{realm_name}/identity-providers/{alias}/mappers
+POST   /realms/{realm_name}/identity-providers/{alias}/mappers
+GET    /realms/{realm_name}/identity-providers/{alias}/mappers/{mapper_id}
+PUT    /realms/{realm_name}/identity-providers/{alias}/mappers/{mapper_id}
+DELETE /realms/{realm_name}/identity-providers/{alias}/mappers/{mapper_id}
+GET    /realms/{realm_name}/identity-provider-mapper-types
+```
+
+The last route describes the types and their fields. `name` has 1 to 255 characters and is unique for the provider. A duplicate name, an invalid `config`, or a role or group outside the realm answers 400.
+
+### Permissions
+
+Reading needs `view_identity_providers` or `manage_identity_providers`, and writing needs `manage_identity_providers`. A mapper changes accounts, so writing one also needs:
+
+- user management (`manage_users`) for the role, attribute and property types;
+- the right to manage the members of the organization for `claim-to-group`;
+- every permission that the role or the group grants. You cannot give through a mapper a permission you do not hold.
+
+## Order and failures
+
+Mappers run in the order they were created. When two of them write the same attribute or name, the last one wins. When two of them grant the same role or group, one that stops matching does not remove what the other still grants.
+
+All the changes of one login are written in a single transaction. A mapper that fails never blocks the login. It writes `identity_provider_mapper_failed` to [SeaWatch](/en/modules/seawatch/event-types#federation) with one of these reasons:
+
+| `reason` | Meaning |
+|---|---|
+| `target_deleted` | The role, group or organization no longer exists |
+| `claim_shape` | The claim cannot be written to the target, for example an object for a name |
+| `lookup_failed` | The target could not be read |
+| `userinfo_failed` | The userinfo call failed or returned another subject |
+| `transaction_failed` | The changes could not be saved |
+
+`identity_provider_mapper_applied` records the number of grants, writes and removals when a login changed something.
+
+## Changing or deleting a mapper
+
+Deleting a mapper, or its provider, leaves the roles, groups and attributes it granted on the users. Remove them by hand if they should go.
+
+Updating a mapper keeps its grants too. In `force` mode the next login of each user corrects them, including when the mapper now points at another role.
+
+Mappers and the record of what they granted are part of a [realm export](/en/discover/guides/realm-migration).

@@ -42,10 +42,12 @@ This endpoint returns a JSON document that OIDC clients can read automatically. 
 | `userinfo_endpoint` | Where the application can fetch profile information |
 | `jwks_uri` | Where public signing keys are exposed so tokens can be verified |
 | `introspection_endpoint`, `revocation_endpoint` | Where tokens are introspected and revoked |
+| `pushed_authorization_request_endpoint`, `require_pushed_authorization_requests` | Where an application [pushes its request](#pushed-authorization-requests), and whether the realm demands it |
+| `acr_values_supported` | The [authentication levels](#authentication-level-acr-and-amr) an application may ask for |
 | `end_session_endpoint` | Where RP-initiated logout goes |
 | `device_authorization_endpoint` | Where a browserless device starts the device flow |
 | `grant_types_supported` | `authorization_code`, `refresh_token`, `client_credentials`, `password`, the device code grant and the token exchange grant |
-| `token_endpoint_auth_methods_supported` | `none`, `client_secret_basic`, `client_secret_post` |
+| `token_endpoint_auth_methods_supported` | `none`, `client_secret_basic`, `client_secret_post`, `client_secret_jwt`, `private_key_jwt`, and the two certificate methods when [mutual TLS](/en/discover/guides/mutual-tls) is on |
 | `code_challenge_methods_supported` | `S256` |
 | `scopes_supported` | The client scopes of the realm |
 | `backchannel_logout_supported`, `backchannel_logout_session_supported` | Both `true`. See [back-channel logout](/en/discover/core-concepts/backchannel-logout) |
@@ -64,8 +66,8 @@ Clients that look for OAuth 2.0 authorization server metadata (RFC 8414) find it
 When an application asks for the issuer or the authority, give it the realm URL, for example `https://sso.example.com/realms/home`. When it asks for the discovery endpoint or the OpenID configuration URL, give it the full `/.well-known/openid-configuration` address.
 :::
 
-:::callout{variant="warning" title="The issuer follows the request"}
-FerrisKey builds `issuer`, every endpoint URL and the `iss` claim of the tokens from the `Host` and `X-Forwarded-Proto` headers of the request. Behind a reverse proxy that terminates TLS, forward both, or the issuer comes out as `http://` or as an internal host name and clients that validate it reject your tokens. The OIDC documents do not read `SERVER_PUBLIC_URL`; SAML does.
+:::callout{variant="warning" title="Set SERVER_PUBLIC_URL to fix the issuer"}
+When `SERVER_PUBLIC_URL` is set, `issuer`, every endpoint URL and the `iss` claim of the tokens are built from it. Without it, FerrisKey builds them from the `Host` and `X-Forwarded-Proto` headers of the request. Behind a reverse proxy that terminates TLS, forward both, or the issuer comes out as `http://` or as an internal host name and clients that validate it reject your tokens.
 :::
 
 ## Grant types
@@ -190,7 +192,10 @@ RFC 8693 token exchange lets a backend service trade an access token it holds fo
 | `scope` | Space-separated. Default scopes always apply, optional ones only when named |
 | `state`, `nonce` | `state` is returned on the redirect, `nonce` is copied into the ID token |
 | `code_challenge`, `code_challenge_method` | PKCE. `S256` is the only method discovery advertises, and the only one a public client or a client with `require_pkce` may use |
-| `prompt` | `none`, `login` or `consent` |
+| `prompt` | `none`, `login`, `consent`, `select_account` or `create`, see [below](#prompt-and-max_age) |
+| `login_hint` | The username or email address to fill in on the login page |
+| `acr_values`, `claims` | The [authentication level](#authentication-level-acr-and-amr) the application asks for |
+| `request_uri` | A reference to a [pushed request](#pushed-authorization-requests), which replaces the other parameters |
 | `max_age` | Maximum age, in seconds, of the authentication the application accepts |
 | `resource` | An RFC 8707 resource indicator. It must be one of the realm's allowed resources and becomes the `aud` of the access token. See [MCP](/en/discover/core-concepts/mcp) |
 
@@ -203,29 +208,112 @@ A successful response redirects to the client with `code`, `state` (when the req
 | `prompt=none` | Never shows a page. The browser's SSO session answers the request, or the browser is sent back with an error: `login_required` when there is no usable session, `interaction_required` when the account owes a step such as a required action, `consent_required` when the consent screen would have to appear |
 | `prompt=login` | Ignores the SSO session and asks the user to authenticate again |
 | `prompt=consent` | Shows the [consent screen](/en/discover/core-concepts/consent) even when a decision is already stored |
-| `select_account` | Ignored, like any value FerrisKey does not know |
+| `prompt=select_account` | Shows the [account chooser](#account-chooser) when the realm offers it and the browser remembers an account |
+| `prompt=create` | Opens the registration page, when the realm allows registration |
 | `max_age=N` | An SSO session that authenticated more than N seconds ago is not enough, and the user signs in again |
 | `max_age=0` | Same as `prompt=login` |
 
-`prompt=none` cannot be combined with another value: the request is sent back with `invalid_request`. When `prompt=login` or an exceeded `max_age` forces a new login, the same user signs back into the session they already had: `sid` stays the same and the session's lifetime restarts. The `auth_time` claim of an ID token is the moment that session last authenticated. ID tokens issued by the authorization code and password grants carry it, those issued by a refresh do not.
+`prompt` takes several values separated by spaces, except `none`, which has to be alone. A value FerrisKey does not know, or `none` with another value, sends the browser back with `invalid_request`. When `prompt=login` or an exceeded `max_age` forces a new login, the same user signs back into the session they already had: `sid` stays the same and the session's lifetime restarts. The `auth_time` claim of an ID token is the moment that session last authenticated. ID tokens issued by the authorization code and password grants carry it, those issued by a refresh do not.
+
+### Pushed authorization requests
+
+A client can send its authorization request to FerrisKey directly, before the browser is involved (RFC 9126). The parameters then never appear in the browser's address bar, and nobody can change them on the way.
+
+::::step-group
+:::step{title="Push the request"}
+The body holds the parameters of the authorization request. The client authenticates as it does at the token endpoint.
+
+```bash
+curl -X POST https://sso.example.com/realms/home/protocol/openid-connect/ext/par/request \
+  -u my-client:my-secret \
+  -d response_type=code \
+  -d redirect_uri=https://app.example.com/callback \
+  -d "scope=openid profile" \
+  -d state=af0ifjsldkj \
+  -d code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM \
+  -d code_challenge_method=S256
+```
+
+```json title="201"
+{
+  "request_uri": "urn:ietf:params:oauth:request_uri:…",
+  "expires_in": 60
+}
+```
+:::
+
+:::step{title="Send the browser"}
+Redirect to `/auth` with the `client_id` and that `request_uri`. FerrisKey ignores any other query parameter.
+
+```text
+https://sso.example.com/realms/home/protocol/openid-connect/auth?client_id=my-client&request_uri=urn:ietf:params:oauth:request_uri:…
+```
+:::
+::::
+
+A `request_uri` lives 60 seconds, works once and only for the client that pushed it. A push that itself contains `request` or `request_uri` is refused.
+
+To make pushing mandatory, turn on `require_pushed_authorization_requests` on the client (**Require pushed authorization requests** in its settings) or on the realm. A plain authorization request then goes back to the application with `invalid_request`.
+
+### Authentication level: acr and amr
+
+The ID token says how the user signed in. `acr` is the level, and `amr` lists the methods.
+
+| `acr` | Meaning |
+|---|---|
+| `1` | One factor, a password for example |
+| `2` | Two factors, or a passkey on its own |
+
+| `amr` | Method |
+|---|---|
+| `pwd` | Password |
+| `otp` | One-time code or recovery code |
+| `hwk`, `swk` | Passkey: `hwk` when it stays on one device, `swk` when it can be synchronised |
+
+A magic link and a login through an identity provider have no `amr` value.
+
+An application asks for a level with `acr_values`, a list separated by spaces, the preferred one first. When the browser's session has not reached that level, the user has to do the missing step.
+
+`acr_values` is a preference, so check the `acr` of the ID token you receive. To make the level mandatory, use the `claims` parameter, which replaces `acr_values`:
+
+```json title="claims"
+{ "id_token": { "acr": { "essential": true, "values": ["2"] } } }
+```
+
+An essential request that names no level the realm knows goes back with `unmet_authentication_requirements`.
+
+The realm setting `acr_loa_map` gives your own names to the levels, for example `{"urn:example:loa:high": 2}`. A name has no spaces, `1` and `2` cannot be redefined, and each update replaces the whole map. Discovery lists the accepted names in `acr_values_supported`.
+
+### Account chooser
+
+With `account_chooser_enabled` on, a browser remembers the accounts that signed in on it, up to 10. An application that sends `prompt=select_account` then gets a page where the person picks one of them or signs in with another account. Without that parameter the login does not change, and a valid SSO session is used directly.
+
+The setting is off by default. In the console it is **Offer an account chooser**, on the Login tab of Realm Settings and in Sign-in methods. The browser is recognised by the `FERRISKEY_DEVICE` cookie.
+
+An account whose session is still valid signs in without credentials. Otherwise the login page opens with the username filled in. Removing an account from the list only forgets it on this browser: its session goes on. The list shows names, and **Show masked email addresses** adds an address such as `a••••@example.com`.
+
+With the setting on, `prompt=none` can also return `account_selection_required`: the browser remembers several accounts and none of them is active.
 
 ### When a request is refused
 
-If the client, the realm or the redirect URI is not valid, FerrisKey does not redirect to the address in the request. The browser lands on the FerrisKey login page with an error message instead. Once the redirect URI is trusted, refusals go back to it as `error`, `state` and `iss` query parameters: `invalid_request`, `invalid_target` (a `resource` the realm does not allow), `login_required`, `interaction_required` and `consent_required`. A request that breaks the client's PKCE policy, or that targets a disabled client, is answered with a JSON error instead of a redirect.
+If the client, the realm or the redirect URI is not valid, FerrisKey does not redirect to the address in the request. The browser lands on the FerrisKey login page with an error message instead. Once the redirect URI is trusted, refusals go back to it as `error`, `state` and `iss` query parameters: `invalid_request`, `invalid_target` (a `resource` the realm does not allow), `login_required`, `interaction_required`, `consent_required`, `account_selection_required` and `unmet_authentication_requirements`. A request that breaks the client's PKCE policy, or that targets a disabled client, is answered with a JSON error instead of a redirect.
 
 ## The token endpoint
 
 `POST /realms/{realm}/protocol/openid-connect/token` takes an `application/x-www-form-urlencoded` body and serves every grant above.
 
-A client authenticates in one of three ways, the ones listed in `token_endpoint_auth_methods_supported`:
+A client authenticates with one of the methods listed in `token_endpoint_auth_methods_supported`:
 
 | Method | How |
 |---|---|
 | `none` | A public client sends `client_id` in the body |
 | `client_secret_basic` | HTTP Basic, `client_id` as the user name and the secret as the password |
 | `client_secret_post` | `client_id` and `client_secret` in the body |
+| `client_secret_jwt` | A JWT signed with the client secret, in `client_assertion` |
+| `private_key_jwt` | A JWT signed with the client's private key, in `client_assertion`. FerrisKey checks it against the client's `jwks` or `jwks_uri` |
+| `tls_client_auth`, `self_signed_tls_client_auth` | A client certificate. Available when the deployment handles [mutual TLS](/en/discover/guides/mutual-tls) |
 
-Assertion-based methods such as `private_key_jwt` are not supported. When a request carries both a Basic header and body fields, the header wins. Basic credentials are form-decoded as RFC 6749 requires, so a secret containing `+` or `%` must be percent-encoded before it is base64-encoded.
+When a request carries both a Basic header and body fields, the header wins. Basic credentials are form-decoded as RFC 6749 requires, so a secret containing `+` or `%` must be percent-encoded before it is base64-encoded.
 
 Errors follow RFC 6749 §5.2: a JSON body with `error` and `error_description`. `invalid_client` is a `401` with `WWW-Authenticate: Basic`; `invalid_request`, `invalid_grant`, `invalid_scope`, `invalid_target`, `unauthorized_client` and `unsupported_grant_type` are `400`. Every response, successful or not, carries `Cache-Control: no-store` and `Pragma: no-cache`.
 
@@ -243,6 +331,7 @@ These are the integration surface: what an application, a resource server or a g
 | Method | Path | Purpose |
 |---|---|---|
 | `GET` | `/auth` | Start the authorization code flow |
+| `POST` | `/ext/par/request` | [Push an authorization request](#pushed-authorization-requests) (RFC 9126) |
 | `POST` | `/auth/device` | Start the device flow (RFC 8628 §3.1) |
 | `POST` | `/token` | Exchange a code, refresh token, device code or credentials for tokens |
 | `POST` | `/token/introspect` | Token introspection (RFC 7662) |
@@ -254,9 +343,11 @@ These are the integration surface: what an application, a resource server or a g
 
 ### Introspection
 
-`/token/introspect` takes a form body with `token` and an optional `token_type_hint`, and authenticates the caller with `client_secret_basic` or `client_secret_post`. Any enabled confidential client of the realm that presents its secret can introspect any token of that realm: no role or permission is checked on the caller. A public client is refused, so validate the JWT signature against `/jwks.json` instead, which needs no credential and no round trip. A signature check cannot see a revocation, though: a revoked token still verifies until `exp`.
+`/token/introspect` takes a form body with `token` and an optional `token_type_hint`. The caller authenticates like at the token endpoint, with the method registered for the client. Any enabled confidential client of the realm can introspect any access token of that realm: no role or permission is checked on the caller. A refresh token is only described to the client it was issued to, and any other client reads `{"active": false}`.
 
-The answer is a fixed subset of RFC 7662: the claims of an active token, or `{"active": false}` and nothing more. [Tokens](/en/discover/core-concepts/tokens#validating-a-token) lists the fields and the cases that come back inactive, among them revoked tokens, spent refresh tokens, ID tokens and tokens whose session has ended.
+A public client is refused, so validate the JWT signature against `/jwks.json` instead, which needs no credential and no round trip. A signature check cannot see a revocation, though: a revoked token still verifies until `exp`.
+
+The answer holds the claims of an active token, or `{"active": false}` and nothing more. [Tokens](/en/discover/core-concepts/tokens#validating-a-token) lists the fields and the cases that come back inactive, among them revoked tokens, spent refresh tokens, ID tokens and tokens whose session has ended.
 
 ### Revocation
 
@@ -277,7 +368,7 @@ The signature and the issuer of an `id_token_hint` must check out, but an expire
 
 ### Keys
 
-`/jwks.json`, its `/certs` twin and the unannotated `/jwks` alias all return the realm's public keys. They need no authentication and are meant to be public. The answer carries `Cache-Control: public, max-age=300`, so clients and proxies may keep it for five minutes. Discovery advertises `/jwks.json`.
+`/jwks.json`, its `/certs` twin and the unannotated `/jwks` alias all return the realm's public keys. They need no authentication and are meant to be public. The answer carries `Cache-Control: public, max-age=300`, so clients and proxies may keep it for five minutes. Discovery advertises `/jwks.json`. [Signing keys](/en/discover/core-concepts/signing-keys) explains how a key is rotated or revoked.
 
 ### Registration
 
@@ -337,7 +428,7 @@ The OIDC surface has no SAML counterpart, and that is a protocol difference rath
 The IdP entity id is built from `SERVER_PUBLIC_URL` and the realm name, and it is signed into every assertion, so it must never move. For that reason SAML refuses to guess an origin from the request: without `SERVER_PUBLIC_URL`, the SSO endpoints and the descriptor answer HTTP 500 with "Single sign-on is not configured on this server. Set SERVER_PUBLIC_URL."
 
 :::callout{variant="warning" title="Set SERVER_PUBLIC_URL before enabling SAML"}
-Set it to the origin browsers and service providers actually reach, as `scheme://host[:port]`. OIDC does not read it, so a deployment that has run OIDC for months can still have it unset. See [Configuration](/en/discover/guides/configuration).
+Set it to the origin browsers and service providers actually reach, as `scheme://host[:port]`. OIDC works without it, so a deployment that has run OIDC for months can still have it unset. Setting it also fixes the OIDC issuer to that origin. See [Configuration](/en/discover/guides/configuration).
 :::
 
 [SAML 2.0](/en/discover/core-concepts/saml) has the rest: registering a service provider, Name ID formats, the attribute mapper reference, the full flow diagram, and assertion validity.

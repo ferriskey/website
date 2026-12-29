@@ -71,11 +71,20 @@ ingress:
       secretName: ferriskey-tls
 ```
 
-The console and the API share an origin in this layout, so `api.server.allowedOrigins` can stay empty. It applies to every route, including the ones that carry no realm: `/config`, the health probes, and the API documentation. Per-client web origins only cover realm-scoped routes, so a console served from a different origin than the API must have its origin listed there.
+Add the origin of the console to the values as well:
+
+```yaml title="values.yaml"
+api:
+  server:
+    allowedOrigins:
+      - https://iam.yourorg.com
+```
+
+Do not leave this list empty. Up to chart 0.13.0, an empty list makes the API exit at start with `Invalid origin in ALLOWED_ORIGINS`. The setting applies to every route, including the ones that carry no realm: `/config`, the health probes, and the API documentation. Per-client web origins only cover realm-scoped routes, so a console served from a different origin than the API must have its origin listed there.
 
 The chart builds the console URLs with `https` unless you say otherwise. If you serve plain HTTP, for a test environment for example, set `api.webapp.protocol` and `webapp.api.protocol` to `http`. A wrong scheme or host in `webapp.api.url` makes the browser refuse the API calls, because the console's content security policy only allows that origin. [The console and the API URL](/en/kubernetes/helm-chart#the-console-and-the-api-url) has the details.
 
-The proxy in front of the API has to pass `Host` through unchanged and set `X-Forwarded-Proto: https`: FerrisKey builds the OIDC issuer of each request from those two headers. If you use SAML, also set `SERVER_PUBLIC_URL` (see the [configuration guide](/en/discover/guides/configuration)): the entity id is signed into every assertion and must not change with the hostname a request arrives through.
+Set `SERVER_PUBLIC_URL` to the public origin (see the [configuration guide](/en/discover/guides/configuration)). It fixes the OIDC issuer, and SAML does not work without it. The proxy in front of the API still has to pass `Host` through unchanged and set `X-Forwarded-Proto: https`, because other links and the cookies depend on them.
 
 If your cluster uses Gateway API, swap the Ingress block for `gatewayAPI.httpRoute` with the parent references of your gateway. `publicHost` is required either way.
 
@@ -159,19 +168,11 @@ GET /health/live
 GET /health/ready
 ```
 
-Both probes run `SELECT 1` against the database with a two-second timeout and answer `503` when it fails. Readiness also reports the response time, and a database slower than one second shows up as `status: slow` and `is_healthy: false` in the body, with the HTTP status still `200`. The chart wires both by default, at `/api/health/live` and `/api/health/ready` because it sets `rootPath: /api`.
+`/health/live` answers `200` as long as the process runs. It does not query the database, so a database outage does not restart the API containers. FerrisKey 0.12 and older did query it there.
 
-:::callout{variant="warning"}
-Because liveness depends on the database, a database outage fails it as well. With the chart defaults (`periodSeconds: 10`, `failureThreshold: 3`), the kubelet restarts the API containers after about 30 seconds of outage. If you would rather keep the pods running through a database failure, replace the liveness probe with a TCP check and leave readiness as it is:
+`/health/ready` runs `SELECT 1` against the database with a two-second timeout and answers `503` when it fails, which takes the pod out of the Service until the database is back. It also reports the response time, and a database slower than one second shows up as `status: slow` and `is_healthy: false` in the body, with the HTTP status still `200`.
 
-```yaml title="values.yaml"
-api:
-  livenessProbe:
-    httpGet: null
-    tcpSocket:
-      port: http
-```
-:::
+The chart wires both by default, at `/api/health/live` and `/api/health/ready` because it sets `rootPath: /api`.
 
 :::callout{variant="info"}
 Both probes are real routes but carry no OpenAPI annotation, so they do not appear in the generated spec or in the API documentation UIs. They are part of the deployment contract rather than the API contract, so do not go looking for them in `/scalar`.
@@ -217,7 +218,7 @@ The kubelet probes and the ServiceMonitor reach the pods directly, not through t
 
 ### Secrets and client addresses
 
-- Set `SECRETS_ENCRYPTION_KEYS` from a Secret, as shown on the [Helm chart page](/en/kubernetes/helm-chart#environment-variables-the-chart-has-no-value-for). Without it, realm signing keys, TOTP seeds and SMTP passwords sit in clear in the database, and the API logs a warning at every start. See [Secrets at rest](/en/discover/guides/secrets-at-rest).
+- Set `SECRETS_ENCRYPTION_KEYS` from a Secret, as shown on the [Helm chart page](/en/kubernetes/helm-chart#environment-variables-the-chart-has-no-value-for). Without it, signing keys, TOTP seeds, client secrets and the other stored secrets sit in clear in the database, and the API logs a warning at every start. See [Secrets at rest](/en/discover/guides/secrets-at-rest).
 - Set `SERVER_TRUST_FORWARDED_FOR=true` when only your proxy can reach the API. It is off by default, and behind an Ingress every caller then shares the proxy's address: audit events and [Compass](/en/modules/compass/overview) flows record the proxy, and the throttles count all your users as one caller. FerrisKey reads the first entry of `X-Forwarded-For`, so the proxy must replace the header rather than append to it. With the flag on and the API reachable directly, a client can write any address it likes. [Client addresses and throttles](/en/discover/guides/configuration#client-addresses-and-throttles) has the rest.
 
 ### Everything else
@@ -239,9 +240,9 @@ The kubelet probes and the ServiceMonitor reach the pods directly, not through t
 | Database backups configured and a restore tested | |
 | TLS terminated, HTTP redirected | |
 | Proxy sets `Host` and `X-Forwarded-Proto` | |
-| `SERVER_PUBLIC_URL` set if you use SAML | |
+| `SERVER_PUBLIC_URL` set to the public origin | |
 | `/api/metrics`, `/api/config` and the API documentation blocked on the public route | |
-| `api.server.allowedOrigins` empty, or listing only a console origin served apart from the API | |
+| `api.server.allowedOrigins` set to the origin of the console | |
 | Admin password supplied from an existing Secret | |
 | `SECRETS_ENCRYPTION_KEYS` set from a Secret and backed up | |
 | `SERVER_TRUST_FORWARDED_FOR=true` behind a proxy you control | |

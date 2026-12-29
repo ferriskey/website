@@ -44,7 +44,7 @@ The sidebar groups the resources of a realm in three sections. The arrow at the 
 
 Overview greets you with the realm's counts of users, clients, roles and traced authentication flows, alerts about disabled clients, unverified emails and failed flows, a chart of recent logins, the sign-in features the realm exposes and the last authentication flows.
 
-Realm Settings groups its options in six tabs: General, Login, Tokens, MCP, Password Policy and Maintenance. The Authentication entry is greyed out. Its tooltip says it is not implemented yet, and the Console panel is where sign-in settings live.
+Realm Settings groups its options in tabs: General, Login, Tokens, Certificates, MCP, Password Policy, Maintenance and Keys, which lists the [signing keys](/en/discover/core-concepts/signing-keys). The Authentication entry is greyed out. Its tooltip says it is not implemented yet, and the Console panel is where sign-in settings live.
 
 ## The Console panel
 
@@ -103,6 +103,7 @@ Sign-in methods gathers the realm's sign-in settings on one screen:
 | Passwordless methods | Passkey, and magic link with its validity in minutes |
 | Multi-factor authentication | Whether everyone is asked for a second factor |
 | Account access | Self-service sign-up, email verification, password recovery and the stay signed in checkbox |
+| Account chooser | Whether a person can pick an account already used on this browser. See [Account chooser](/en/discover/core-concepts/authentication#account-chooser) |
 | Sign-in protection | Failed attempts before a lockout, and how long it lasts. See [Lockout](/en/discover/core-concepts/users#lockout) |
 
 This is the only screen of the console that edits the second-factor requirement and the lockout settings. The Admin panel leaves them to the API. A warning appears when the realm has no SMTP configuration, since magic links, email verification and password recovery all send a message.

@@ -49,7 +49,7 @@ Providers are registered per realm with `POST /realms/{realm_name}/identity-prov
 | `link_only` | Never create accounts: only users who already exist can sign in through the provider. Defaults to `false` |
 | `config` | The OAuth2 or OIDC settings, described below |
 
-The console creates providers with `enabled`, `trust_email` and PKCE on, and with `store_token` and `link_only` off. The fields `first_broker_login_flow_alias`, `post_broker_login_flow_alias` and `add_read_token_role_on_create` are stored and returned, but the broker does not act on them in 0.10.0.
+The console creates providers with `enabled`, `trust_email` and PKCE on, and with `store_token` and `link_only` off. The fields `first_broker_login_flow_alias`, `post_broker_login_flow_alias` and `add_read_token_role_on_create` are stored and returned, but the broker does not act on them.
 
 `config` is a JSON object. The broker reads these keys:
 
@@ -64,6 +64,7 @@ The console creates providers with `enabled`, `trust_email` and PKCE on, and wit
 | `use_pkce` | When `true`, FerrisKey sends an S256 `code_challenge` to the provider. Defaults to `false` through the API |
 | `jwks_url` | The provider's JWKS endpoint, used to verify ID tokens |
 | `issuer` | The `iss` value the provider puts in its ID tokens |
+| `email_verified_claim` | The claim that says whether the email is verified. Defaults to `email_verified`. See [below](#another-claim-for-verified-emails) |
 
 ```json title="POST /realms/acme/identity-providers"
 {
@@ -90,19 +91,23 @@ Any other key in `config` is kept and returned, but has no effect.
 
 FerrisKey verifies the ID token only when the token response contains one and both `jwks_url` and `issuer` are set. It then checks the signature (RS256, RS384, RS512, PS256, PS384, PS512, ES256 or ES384), the issuer, the audience (the `client_id` you configured), the expiry, the `azp` claim when present, and the nonce when one was sent. A token that fails any check ends the sign-in; FerrisKey does not fall back to userinfo.
 
-In every other case FerrisKey calls `userinfo_url` with the provider's access token. With neither source configured, the sign-in fails with "No ID token and no userinfo endpoint configured". The console form does not expose `jwks_url` and `issuer`, so a provider created there reads the profile from userinfo.
+FerrisKey also calls userinfo after a verified ID token when the token lacks the email or its verified status, or when the provider has [mappers](/en/modules/abyss/mappers).
+
+In every other case FerrisKey calls `userinfo_url` with the provider's access token. With neither source configured, the sign-in fails with "No ID token and no userinfo endpoint configured". In the console, the two settings are the **Issuer** and **JWKS URL** fields of the provider.
+
+### Another claim for verified emails
+
+Some providers use their own claim to say that an email is verified, such as `xms_edov` for Entra ID. Set `email_verified_claim` (**Email verified claim** in the console) to read that one instead of `email_verified`. The name has at most 255 bytes and no spaces.
+
+The claim still counts only with `trust_email` on. Use one that proves the person owns the mailbox: a claim that only proves the domain would let someone take over the account of a colleague.
 
 ### Where the client secret lives
 
-<Callout variant="warning" title="Provider secrets are not encrypted in the database">
-
-The `client_secret` is stored as given, inside the provider's `config` column. The API replaces it with `***` on every read, which hides it from API callers but not from anyone who can read the table. `SECRETS_ENCRYPTION_KEYS` seals only realm signing keys, TOTP seeds and SMTP passwords. [Secrets at rest](/en/discover/guides/secrets-at-rest) lists what is and is not covered.
-
-</Callout>
+The `client_secret` is part of the provider's `config`. The API replaces it with `***` on every read. In the database it is encrypted only when `SECRETS_ENCRYPTION_KEYS` is set, and stored in clear otherwise. See [Secrets at rest](/en/discover/guides/secrets-at-rest).
 
 ## Profile mapping
 
-The mapping from the provider's claims to the FerrisKey user is fixed. It is not configurable per provider.
+FerrisKey fills these fields when it creates the account. To set roles, groups, attributes or names from other claims, add [mappers](/en/modules/abyss/mappers) to the provider.
 
 | Provider claim | FerrisKey field | Notes |
 |---|---|---|
@@ -115,7 +120,7 @@ The mapping from the provider's claims to the FerrisKey user is fixed. It is not
 
 When the profile comes from the userinfo endpoint, FerrisKey also accepts `id` for the subject, `username` or `login` for the username, `first_name`, `last_name` and `avatar_url`. That is what makes GitHub's numeric `id` and `login` work. The `name` and `picture` claims are read but not stored.
 
-FerrisKey copies these values once, when it creates the account. A returning user's profile is not refreshed from the provider.
+FerrisKey copies these values once, when it creates the account. The email is the exception: with `trust_email` on, a later login fills in the email of an account that has none, and marks it verified when it matches a verified email of the provider. To refresh a name at every login, use a [mapper](/en/modules/abyss/mappers) in `force` mode.
 
 ## Common setups
 
@@ -125,15 +130,18 @@ Configure a Google provider with scopes `openid email profile`. Users click "Sig
 
 ### Corporate SSO with Entra ID
 
-Configure an OIDC provider pointing at your tenant's endpoints, and set `jwks_url` and `issuer` through the API if you want the ID token verified. Employees authenticate with their corporate identity and sign in to the realm.
+Configure an OIDC provider pointing at your tenant's endpoints, and set `jwks_url` and `issuer` if you want the ID token verified. Employees authenticate with their corporate identity and sign in to the realm.
 
 ### Several providers at once
 
 Configure Google, GitHub and Discord on the same realm. Users pick one on the login page. A second provider reaches an existing account only through the [email rule](/en/modules/abyss/federation-flow#account-resolution). When the rule does not apply and the email is already taken, the sign-in fails instead of creating a duplicate.
 
-::::card-group{cols=3}
+::::card-group{cols=2}
 :::card{label="Configuring providers" icon="lucide:settings" href="/en/modules/abyss/providers"}
 Google, GitHub, Discord and custom OIDC, step by step.
+:::
+:::card{label="Mappers" icon="lucide:shuffle" href="/en/modules/abyss/mappers"}
+Roles, groups and attributes from the claims of the provider.
 :::
 :::card{label="Federation flow" icon="lucide:git-branch" href="/en/modules/abyss/federation-flow"}
 What happens between the click and the authorization code.

@@ -2,7 +2,7 @@
 title: Federation flow
 description: "How the Abyss broker flow works: redirect, callback, token exchange, profile lookup and account resolution."
 icon: git-branch
-order: 42
+order: 43
 ---
 
 # Federation flow
@@ -45,15 +45,23 @@ FerrisKey posts `grant_type=authorization_code`, the `code`, the callback URL, t
 :::
 
 :::step{title="FerrisKey reads the profile"}
-With both `jwks_url` and `issuer` configured and an ID token in the response, FerrisKey verifies the token and reads the claims from it. Otherwise it calls `userinfo_url` with the provider's access token. See [ID token or userinfo](/en/modules/abyss/overview#id-token-or-userinfo).
+With both `jwks_url` and `issuer` configured and an ID token in the response, FerrisKey verifies the token and reads the claims from it. Otherwise it calls `userinfo_url` with the provider's access token. It also calls it after a verified ID token when the email is incomplete or the provider has mappers. See [ID token or userinfo](/en/modules/abyss/overview#id-token-or-userinfo).
 :::
 
 :::step{title="FerrisKey resolves the account"}
 The profile is matched to a local user, or a new user is created. The rules are in the next section.
 :::
 
+:::step{title="FerrisKey applies the mappers"}
+The [mappers](/en/modules/abyss/mappers) of the provider turn its claims into roles, groups and attributes. A mapper that fails does not stop the login.
+:::
+
+:::step{title="The user answers the second factor"}
+An account with an authenticator app has to enter a code, and an account held to multi-factor authentication without one has to set it up. The provider's own second factor does not replace this step.
+:::
+
 :::step{title="FerrisKey issues its own authorization code"}
-FerrisKey creates an authorization code, or completes the login session that started on the login page. If the client needs the user's consent, the browser goes to the consent screen first. Otherwise it is redirected to your `redirect_uri` with `code` and your original `state`. Your application then exchanges that code at the token endpoint like any other.
+FerrisKey opens an SSO session for the browser, then creates an authorization code, or completes the login session that started on the login page. If the client needs the user's consent, the browser goes to the consent screen first. Otherwise it is redirected to your `redirect_uri` with `code` and your original `state`. Your application then exchanges that code at the token endpoint like any other.
 :::
 ::::
 

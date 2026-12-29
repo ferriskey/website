@@ -114,6 +114,8 @@ Assignment is per email type, and a type with nothing assigned sends no email. F
 
 For email verification the failure is not silent. A self-registration in a realm with email verification on fails with that error, and the account it was creating is rolled back, so nobody can register until the template and the SMTP configuration are in place. The resend endpoint fails the same way.
 
+Password reset and magic link emails leave shortly after the request, in the background, so a slow mail server does not hold the login page. An email that is still waiting when FerrisKey restarts is sent after the restart.
+
 When the mail server refuses or fails to deliver a password reset or a magic link, SeaWatch records `email_not_sent` with `SMTP_SEND_FAILED` and the reason. The person who asked gets the same answer whether or not the mail left, and whether or not the address belongs to an account, so `email_not_sent` events are where you find out. Watch for them.
 
 ## Customizing templates

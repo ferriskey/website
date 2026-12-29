@@ -1,13 +1,13 @@
 ---
 title: Event types
-description: "Reference of the 29 SeaWatch event types: when each one is written, who the actor and target are, and what its details carry."
+description: "Reference of the 46 SeaWatch event types: when each one is written, who the actor and target are, and what its details carry."
 icon: list
 order: 21
 ---
 
 # Event types
 
-SeaWatch has 29 event types, grouped below by subject. FerrisKey writes 27 of them. `client_secret_rotated` and `realm_config_changed` are valid values you can filter on, but nothing emits them. Every event has a `status` of `success` or `failure`.
+SeaWatch has 46 event types, grouped below by subject. Every event has a `status` of `success` or `failure`.
 
 Each table gives the `actor_id` and the target of the event. The actor is the account that made the request, and "none" means the field is null. The target is the `target_type` and `target_id` pair. The [overview](/en/modules/seawatch/overview) explains both, and why `actor_type` is mostly null.
 
@@ -19,6 +19,9 @@ Each table gives the `actor_id` and the target of the event. The actor is the ac
 | `login_failure` | A sign-in was refused | The user, if the username matched an account | none |
 | `session_created` | A new session was opened. Written in the same statement as `login_success`, with the same `timestamp` | The user | `session` |
 | `session_revoked` | A session ended: the user signed out, or the session was revoked through the API | The session's user on sign-out, otherwise whoever revoked it, the user or an administrator | `session` |
+| `device_session_created` | A browser started to remember accounts for the [account chooser](/en/discover/core-concepts/authentication#account-chooser) | The user | `session` |
+| `account_selected` | A user picked an account in the chooser | The user | `session` |
+| `account_selection_denied` | The picked account could not be used. The status is `failure`, and `details.reason` says why | The user | `session` |
 
 `login_success` carries no `details` for a new session. When an existing session is reused, `details.method` says how: `sso_session` for a session resumed from its SSO cookie, `reauthentication` for a session that was authenticated again.
 
@@ -116,7 +119,9 @@ The four events without a target say that a role changed and who changed it, not
 | `client_created` | A client was registered | The administrator | none |
 | `client_deleted` | A client was removed | The administrator | `client` |
 | `client_secret_viewed` | A client's secret was read | The administrator | `client` |
-| `client_secret_rotated` | Never written | | |
+| `client_secret_rotated` | A client's secret was [rotated](/en/discover/core-concepts/clients#rotating-the-secret). `details.previous_secret_expires_at` says until when the old one works | The administrator | `client` |
+| `client_secret_revoked` | The previous secret was ended before its time | The administrator | `client` |
+| `client_secret_expired` | The previous secret reached the end of its grace period, given in `details.expired_at` | none, `actor_type` is `system` | `client` |
 
 `client_secret_viewed` is the quiet one: nothing changed, but a credential left the system, which is the trail you want during an incident.
 
@@ -167,7 +172,15 @@ Only magic link and password reset emails are recorded. `details` identifies the
 |---|---|---|---|
 | `identity_provider_link_removed` | A federated identity was unlinked from a user | The administrator | `identity_provider_link`, with the provider alias in `resource` |
 
-`details` holds `user_id`, the account that lost the link, and `identity_provider_id`.
+For a removed link, `details` holds `user_id`, the account that lost the link, and `identity_provider_id`.
+
+The other events are about [mappers](/en/modules/abyss/mappers):
+
+| Event | Written when | `actor_id` | Target |
+|---|---|---|---|
+| `identity_provider_mapper_created`, `_updated`, `_deleted` | A mapper was changed. `details` holds its `identity_provider_id`, `name`, `type`, `sync_mode` and `config` | The administrator | `identity_provider_mapper` |
+| `identity_provider_mapper_applied` | The mappers changed something at a login. `details` holds the `granted`, `set` and `revoked` counts and the `mapper_ids` | The user | `identity_provider` |
+| `identity_provider_mapper_failed` | A mapper could not be applied. The status is `failure`, and `details` holds the `mapper_id` and the [`reason`](/en/modules/abyss/mappers#order-and-failures) | The user | `identity_provider_mapper`, or `identity_provider` when no single mapper is at fault |
 
 ## Webhooks
 
@@ -190,9 +203,13 @@ Only magic link and password reset emails are recorded. `details` identifies the
 
 | Event | Written when | `actor_id` | Target |
 |---|---|---|---|
-| `realm_config_changed` | Never written | | |
+| `realm_config_changed` | One of the realm's two [client certificate rules](/en/discover/guides/mutual-tls) changed. `details` holds the values before and after | The administrator | `realm` |
+| `signing_key_rotated`, `signing_key_revoked` | A [signing key](/en/discover/core-concepts/signing-keys) was rotated or revoked. `details` holds `kid`, `status` and `retire_at` | The administrator | The signing key |
+| `trust_anchor_created`, `_updated`, `_deleted` | A certificate authority of the realm was changed. `details` holds its name, subject, thumbprint and revocation settings | The administrator | `trust_anchor` |
+| `realm_exported` | The realm was [exported](/en/discover/guides/realm-migration), or the export failed | The administrator | The realm |
+| `realm_imported` | The realm was imported. `details` holds `schema`, `version`, `exported_at` and `created` | The administrator | The realm |
 
-Changing a realm's settings does not produce a SeaWatch event.
+Changing any other setting of a realm does not produce a SeaWatch event.
 
 ## Unrecognised types
 

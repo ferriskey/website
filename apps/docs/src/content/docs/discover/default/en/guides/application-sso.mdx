@@ -155,10 +155,8 @@ Revealing a secret is recorded as a security event, `client_secret_viewed` in [S
 :::
 ::::
 
-:::callout{variant="danger" title="A leaked secret cannot be rotated through the API yet"}
-Rotating a client secret is not exposed by the administration API at this version, as the Credentials tab states. So if a secret is pasted into a public issue, a log, a screenshot or a repository, there is no rotate call to make.
-
-Until it ships, the containment path is to create a replacement client, move the application over, and delete the compromised one. Plan for that being slower than a rotation, and treat client secrets accordingly: keep them in a secret manager, never in a screenshot.
+:::callout{variant="warning" title="If a secret leaks, rotate it"}
+On the **Credentials** tab, choose **Rotate secret** and set **Keep the current secret working for** to **Not at all**. The old secret stops at once, and the application needs the new one. For a planned change, keep the old secret valid for a while instead: see [rotating the secret](/en/discover/core-concepts/clients#rotating-the-secret).
 :::
 
 ## Check the client scopes
@@ -256,7 +254,7 @@ Some applications validate that the configured authority equals the `issuer` fie
 
 Open the discovery endpoint and copy the `issuer` value. Use that exact value as the application's issuer or authority.
 
-FerrisKey builds the issuer from the `Host` and `X-Forwarded-Proto` headers of each request. If the issuer shows an internal host name or `http://` while users reach FerrisKey over https, the reverse proxy is not forwarding those headers.
+If the issuer shows an internal host name or `http://` while users reach FerrisKey over https, set `SERVER_PUBLIC_URL` to the public origin. Without that variable, FerrisKey builds the issuer from the `Host` and `X-Forwarded-Proto` headers of each request, and the reverse proxy has to forward both.
 
 ### Client authentication failed
 

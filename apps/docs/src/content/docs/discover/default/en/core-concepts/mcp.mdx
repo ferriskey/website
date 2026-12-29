@@ -74,7 +74,7 @@ This is the RFC 8414 path-insertion form for an issuer of `https://sso.example.c
     "urn:ietf:params:oauth:grant-type:token-exchange"
   ],
   "code_challenge_methods_supported": ["S256"],
-  "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "client_secret_post"],
+  "token_endpoint_auth_methods_supported": ["none", "client_secret_basic", "client_secret_post", "client_secret_jwt", "private_key_jwt"],
   "authorization_response_iss_parameter_supported": true,
   "registration_endpoint": "https://sso.example.com/realms/home/clients/register",
   "client_id_metadata_document_supported": true
@@ -104,7 +104,8 @@ The endpoint takes no credentials. The body is a client metadata document:
 | Field | Rule |
 |---|---|
 | `redirect_uris` | Required, 1 to 10 entries of at most 2048 bytes. Each is `https`, or `http` on a loopback host (`localhost`, `127.0.0.1`, `::1`). No fragment and no credentials |
-| `token_endpoint_auth_method` | `none` (a public client), `client_secret_basic` (the default) or `client_secret_post`. The last two create a confidential client |
+| `token_endpoint_auth_method` | `none` creates a public client. Any other [method](/en/discover/core-concepts/clients#authenticating-at-the-token-endpoint) creates a confidential one. Defaults to `client_secret_basic` |
+| `jwks`, `jwks_uri` | Public keys of the client, needed with `private_key_jwt`. Set one of the two |
 | `grant_types` | Defaults to `["authorization_code"]`. Must include it, and may add `refresh_token` |
 | `response_types` | Only `code` |
 | `scope` | Space-separated. Only `openid`, `profile`, `email`, `roles` and scopes flagged for dynamic clients |
@@ -174,11 +175,11 @@ The first time FerrisKey sees that `client_id` in an authorization request, it f
 |---|---|
 | `client_id` in the document | Must equal the URL it was fetched from |
 | `redirect_uris` | 1 to 10 entries, under the same rules as registration. The `redirect_uri` of the authorization request must be one of them |
-| `token_endpoint_auth_method` | Absent or `none`. Nothing else is accepted, so these clients are always public |
+| `token_endpoint_auth_method` | Absent or `none` for a public client, or `private_key_jwt` with `jwks` or `jwks_uri`. A document is public, so it cannot use a shared secret |
 | Fetch | `GET` with `Accept: application/json`. The answer must be `200`, `application/json` (or `+json`) and at most 5 KiB. Redirects are not followed, and the fetch times out after 5 seconds |
 | Network | The host must resolve to a public address. The fetch is pinned to the address it checked |
 
-The client is created public, with PKCE required and consent required. Its name is `client_name`, or the host when the document has none. FerrisKey caches the document for 5 minutes, or for the `max-age` of its `Cache-Control` header up to 24 hours, and does not cache it at all under `no-store` or `no-cache`. A failed fetch is cached for 60 seconds.
+The client is created with PKCE required and consent required. Its name is `client_name`, or the host when the document has none. FerrisKey caches the document for 5 minutes, or for the `max-age` of its `Cache-Control` header up to 24 hours, and does not cache it at all under `no-store` or `no-cache`. A failed fetch is cached for 60 seconds.
 
 :::callout{variant="warning" title="An empty host list accepts every host"}
 `cimd_allowed_hosts` holds bare host names, matched exactly and without regard to case. A scheme, a path, a port or a wildcard is refused when you save. With an empty list, **any** host is accepted. Fill the list before you turn `cimd_enabled` on.

@@ -214,7 +214,7 @@ The pods mirror what the Helm chart renders by default:
 
 The FerrisKeyCluster has no field to change the generated pod specs. Each limit below has an open issue in [ferriskey/operator](https://github.com/ferriskey/operator/issues).
 
-- No extra environment variables. That rules out `SECRETS_ENCRYPTION_KEYS`, so realm signing keys, TOTP seeds and SMTP passwords stay in clear in the database. It also rules out `SERVER_PUBLIC_URL`, which SAML needs, `SERVER_TRUST_FORWARDED_FOR` and the pool and Argon2 settings. Use the [Helm chart](/en/kubernetes/helm-chart) if you need any of them.
+- No extra environment variables. That rules out `SECRETS_ENCRYPTION_KEYS`, so signing keys, TOTP seeds, client secrets and the other stored secrets stay in clear in the database. It also rules out `SERVER_PUBLIC_URL`, which SAML needs and which fixes the OIDC issuer, `SERVER_TRUST_FORWARDED_FOR` and the pool and Argon2 settings. Use the [Helm chart](/en/kubernetes/helm-chart) if you need any of them.
 - Images are pulled from `ghcr.io/ferriskey` only, with no pull secret. A private registry or a mirror cannot be used.
 - The admin password cannot come from a Secret you manage.
 - Resources, node selectors, tolerations and affinity are fixed.

@@ -19,6 +19,26 @@ export interface ReleaseNoteTranslation {
 
 export const releaseNotes: ReleaseNote[] = [
   {
+    version: 'v0.13.0',
+    publishedAt: '2026-12-29T16:41:15Z',
+    title: 'Clients that sign in with a certificate, and roles that follow your identity provider',
+    summary:
+      'FerrisKey 0.13.0 adds mutual TLS: a client can authenticate with a certificate, and an access token can be bound to it. A login through an external identity provider can now set roles, groups and attributes from the claims of that provider. The release also fixes nine security issues, so read the upgrade notes first if you delegate administration rights.',
+    kind: 'major',
+    githubUrl: 'https://github.com/ferriskey/ferriskey/releases/tag/v0.13.0',
+    compareUrl: 'https://github.com/ferriskey/ferriskey/compare/v0.12.0...v0.13.0',
+    highlights: [
+      'Authenticates clients with a certificate (RFC 8705), either self-signed or issued by a certificate authority of the realm, with CRL and OCSP revocation checks. Access tokens can be bound to the certificate, and a realm can require certificates from all its confidential clients. The settings are in the console and in the Helm chart.',
+      'Adds mappers to identity providers: a login through a provider sets roles, organization groups, user attributes and names from its claims, once or at every login.',
+      'Fixes nine security issues. Five are rated high: GHSA-38xv-qq5f-vjx9, GHSA-8rr8-cchv-m6vv, GHSA-9m22-3q7g-6m4r, GHSA-m92q-wgrc-4pfv and GHSA-287c-4fhq-3xq5. Two are medium: GHSA-67x3-q9vp-932h and GHSA-87v7-x7jx-mrh5. Two are low: GHSA-cfv7-57h5-mp2w and GHSA-rvr2-4w2p-2f84.',
+      'Creates a client with the id, the service account id and the secret it already has, so an application can move to FerrisKey without a configuration change.',
+      'Sends magic link and password reset emails outside the request, and keeps the waiting ones across a restart.',
+      'Limits a request to 60 seconds and an SQL statement to 30 seconds by default, builds the OIDC issuer from SERVER_PUBLIC_URL when it is set, and no longer queries the database in the liveness probe.',
+    ],
+    transition:
+      'You can upgrade directly from 0.10, 0.11 or 0.12. Back up the database first: this release ships 13 migrations from 0.11 and 0.12, and more from 0.10. Accounts with a one-time code now answer it after a login through an identity provider, email verification links sent before the upgrade stop working, and some calls of delegated administrators now answer 403.',
+  },
+  {
     version: 'v0.12.1',
     publishedAt: '2026-12-05T22:33:00Z',
     title: 'One-time codes and magic links that work again on custom login pages',
@@ -443,6 +463,21 @@ export const latestRelease = releaseNotes[0]
 
 export const releaseNoteTranslations: Record<string, Record<string, ReleaseNoteTranslation>> = {
   fr: {
+    'v0.13.0': {
+      title: "Des clients qui s'authentifient avec un certificat, et des rôles qui suivent votre fournisseur d'identité",
+      summary:
+        "FerrisKey 0.13.0 ajoute le TLS mutuel : un client peut s'authentifier avec un certificat, et un access token peut être lié à ce certificat. Une connexion par un fournisseur d'identité externe peut maintenant attribuer des rôles, des groupes et des attributs à partir des claims de ce fournisseur. La version corrige aussi neuf failles de sécurité : lisez d'abord les notes de mise à jour si vous déléguez des droits d'administration.",
+      highlights: [
+        "Authentifie les clients avec un certificat (RFC 8705), auto-signé ou émis par une autorité de certification du realm, avec vérification de la révocation par CRL et OCSP. Les access tokens peuvent être liés au certificat, et un realm peut exiger un certificat de tous ses clients confidentiels. Les réglages sont dans la console et dans le chart Helm.",
+        "Ajoute des mappers aux fournisseurs d'identité : une connexion par un fournisseur attribue des rôles, des groupes d'organisation, des attributs et des noms à partir de ses claims, une seule fois ou à chaque connexion.",
+        'Corrige neuf failles de sécurité. Cinq sont de gravité haute : GHSA-38xv-qq5f-vjx9, GHSA-8rr8-cchv-m6vv, GHSA-9m22-3q7g-6m4r, GHSA-m92q-wgrc-4pfv et GHSA-287c-4fhq-3xq5. Deux sont moyennes : GHSA-67x3-q9vp-932h et GHSA-87v7-x7jx-mrh5. Deux sont faibles : GHSA-cfv7-57h5-mp2w et GHSA-rvr2-4w2p-2f84.',
+        "Crée un client avec l'identifiant, l'identifiant de compte de service et le secret qu'il a déjà : une application peut passer à FerrisKey sans changer sa configuration.",
+        "Envoie les emails de lien magique et de réinitialisation de mot de passe en dehors de la requête, et garde ceux qui attendent après un redémarrage.",
+        "Limite par défaut une requête à 60 secondes et une instruction SQL à 30 secondes, construit l'issuer OIDC à partir de SERVER_PUBLIC_URL quand la variable est définie, et n'interroge plus la base de données dans la sonde de vivacité.",
+      ],
+      transition:
+        "Vous pouvez mettre à jour directement depuis la 0.10, la 0.11 ou la 0.12. Sauvegardez d'abord la base : cette version contient 13 migrations depuis la 0.11 et la 0.12, et davantage depuis la 0.10. Les comptes avec un code à usage unique doivent maintenant le saisir après une connexion par un fournisseur d'identité, les liens de vérification d'email envoyés avant la mise à jour ne fonctionnent plus, et certains appels des administrateurs délégués répondent maintenant 403.",
+    },
     'v0.12.1': {
       title: 'Les codes à usage unique et les liens magiques fonctionnent de nouveau sur les pages de login personnalisées',
       summary:

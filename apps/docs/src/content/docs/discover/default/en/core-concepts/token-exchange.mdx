@@ -29,7 +29,7 @@ Token exchange ships with the release after FerrisKey 0.8.0.
 
 ## The request
 
-`POST /realms/{realm}/protocol/openid-connect/token`, form-encoded. The client authenticates with HTTP Basic (`client_secret_basic`) or `client_id` + `client_secret` in the body (`client_secret_post`).
+`POST /realms/{realm}/protocol/openid-connect/token`, form-encoded. The client authenticates with [the method registered for it](/en/discover/core-concepts/clients#authenticating-at-the-token-endpoint). A client that uses a certificate sends the request to the [mutual TLS](/en/discover/guides/mutual-tls) host.
 
 | Parameter | Required | Value |
 |---|---|---|

@@ -71,7 +71,18 @@ Every realm carries its own settings. They control how sign-in behaves, how long
 | `edit_username_enabled` | `false` | Let users change their own username |
 | `email_verification_enabled` | `false` | Require users to verify their email |
 | `email_verification_ttl_hours` | `24` | How long a verification link stays valid |
+| `account_chooser_enabled` | `false` | Let an application ask the person to pick an account already used on this browser. See [account chooser](/en/discover/core-concepts/authentication#account-chooser) |
+| `account_chooser_show_email` | `false` | Show a masked email address next to each account of the chooser |
 | `compass_enabled` | `true` | Record authentication flows with Compass |
+
+### Client security
+
+| Setting | Default | Description |
+|---|---|---|
+| `require_pushed_authorization_requests` | `false` | Refuse every authorization request that was not [pushed](/en/discover/core-concepts/authentication#pushed-authorization-requests) first |
+| `acr_loa_map` | `{}` | Your own names for the [authentication levels](/en/discover/core-concepts/authentication#authentication-level-acr-and-amr) `1` and `2` |
+| `require_client_certificate_authentication` | `false` | Require a certificate from every confidential client. See [mutual TLS](/en/discover/guides/mutual-tls) |
+| `require_certificate_bound_access_tokens` | `false` | Issue only access tokens bound to a client certificate. See [mutual TLS](/en/discover/guides/mutual-tls) |
 
 ### Token lifetimes
 
@@ -156,7 +167,7 @@ These settings let applications that you have not registered by hand, such as MC
 | `magic_link_template_id` | unset | Template used for magic link emails |
 | `email_verification_template_id` | unset | Template used for verification emails |
 
-Leave a template id unset and FerrisKey falls back to the built-in default for that email type.
+Leave a template id unset and FerrisKey sends no email of that type. See [Email & Templates](/en/discover/guides/email).
 
 :::callout{variant="info" title="The portal theme is not set here"}
 A realm does carry an active portal theme, but it is not a field on this endpoint. Activate one with `POST /realms/{realm_name}/portal/themes/{theme_id}/activate`, described in [Portal](/en/modules/portal/overview).
@@ -169,6 +180,14 @@ GET /realms/{name}/login-settings
 ```
 
 The login-facing subset of a realm's settings, which is what the portal reads to know which sign-in methods to offer: whether registration is open, whether magic links and passkeys are enabled, which identifiers and locales are accepted, and the theme. It needs no authentication. Use it rather than the full settings read when all you need is to render a login page.
+
+## Signing keys
+
+Each realm signs its tokens with its own key, which you can rotate or revoke. See [Signing keys](/en/discover/core-concepts/signing-keys).
+
+## Moving a realm
+
+A realm can be exported and imported on another instance with its ids, keys and sessions. See [Move a realm](/en/discover/guides/realm-migration).
 
 ## SMTP configuration
 

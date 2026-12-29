@@ -37,6 +37,7 @@ FerrisKey applies `ADMIN_PASSWORD` only while the admin user has no password. Ch
 | `DATABASE_SCHEMA` | `public` | Database schema |
 | `DATABASE_MAX_CONNECTIONS` | `20`, or `DATABASE_MIN_CONNECTIONS` when that is higher | Most connections one instance opens to the database |
 | `DATABASE_MIN_CONNECTIONS` | `2` | Connections one instance keeps open when idle |
+| `DATABASE_STATEMENT_TIMEOUT_SECONDS` | `30` | Longest an SQL statement may run before PostgreSQL cancels it. `0` turns the limit off. Keep it below `SERVER_REQUEST_TIMEOUT_SECONDS` |
 
 The pool is per instance. A connection idle for 60 seconds is closed, down to the minimum. Each connection costs PostgreSQL a few MiB, so a smaller pool is lighter on the database.
 
@@ -49,18 +50,21 @@ Count more than the pool when you size PostgreSQL's `max_connections`. With the 
 | `SERVER_HOST` | `0.0.0.0` | Bind address |
 | `SERVER_PORT` | `3333` | HTTP port |
 | `SERVER_ROOT_PATH` | empty | URL path prefix, for deployments behind a reverse proxy. A leading `/` is added if you omit it, and trailing slashes are removed |
-| `SERVER_PUBLIC_URL` | unset | The origin browsers and service providers reach this deployment at, as `scheme://host[:port]`. Required for SAML |
+| `SERVER_PUBLIC_URL` | unset | The origin browsers and service providers reach this deployment at, as `scheme://host[:port]`. Required for SAML and for `SERVER_MTLS_PUBLIC_URL`. When set, OpenID Connect uses it as the issuer too |
 | `SERVER_TRUST_FORWARDED_FOR` | `false` | Read the caller's address from `X-Forwarded-For` instead of the TCP peer. See [Client addresses and throttles](#client-addresses-and-throttles) |
 | `SERVER_TOKEN_MAX_IN_FLIGHT` | 32 per CPU | Most `client_credentials` token requests served at once. Past it, a request gets 503 with `Retry-After: 1` instead of queuing. Must be at least 1 |
+| `SERVER_REQUEST_TIMEOUT_SECONDS` | `60` | Longest a request may take. Past it, the answer is 503. `0` turns the limit off |
 | `ALLOWED_ORIGINS` | empty | Comma-separated browser origins allowed on every route |
 | `ENV` | `development` | `development` or `production`. Reported back by `/config` and otherwise unused. Deprecated, kept for compatibility |
 
 `ALLOWED_ORIGINS` deserves a note of its own. Each entry must be a serialized origin (`scheme://host[:port]`), with no path and no wildcard, and an invalid entry stops the server at start. It applies to every route, including the ones that carry no realm: `/config`, the health probes, and the API documentation. Clients also declare their own web origins per realm, but those only cover realm-scoped routes, so a console served from a different origin than the API still needs its origin listed here.
 
-:::callout{variant="warning" title="SERVER_PUBLIC_URL and SAML"}
+:::callout{variant="warning" title="Set SERVER_PUBLIC_URL in production"}
 SAML will not work without `SERVER_PUBLIC_URL`. With it unset, every SAML request (the sign-in endpoint, its continuation and the metadata descriptor) answers HTTP 500 with an error page reading "Single sign-on is not configured on this server. Set SERVER_PUBLIC_URL." There is no fallback to the `Host` header, because the entity id is signed into every assertion and must not change when a request arrives through a different hostname.
 
-Other features do not need it. OpenID Connect issuers are still built from each request, using its `Host` header and `X-Forwarded-Proto`, so behind a proxy make sure both reach the API unchanged.
+OpenID Connect works without it, but uses it when it is set: the issuer, the endpoint URLs of the discovery document and the `iss` claim are then built from it, whatever the `Host` header says. Without it, they are built from the `Host` and `X-Forwarded-Proto` headers of each request, so a proxy has to pass both unchanged.
+
+Setting it to another address than the one your clients use today changes the issuer, and they have to be updated. The callback URL registered at an external [identity provider](/en/modules/abyss/providers) still follows the host the browser used.
 :::
 
 ### Console and webapp links
@@ -89,6 +93,20 @@ Both variables are required together. Set neither to serve plain HTTP and termin
 |---|---|---|
 | `SERVER_TLS_CERT` | unset | Path to the certificate file, in PEM format |
 | `SERVER_TLS_KEY` | unset | Path to the private key file, in PEM format |
+
+### Client certificates
+
+These turn on client certificate handling, for clients that authenticate with [mutual TLS](/en/discover/guides/mutual-tls). It is off when neither `SERVER_CLIENT_CERT_HEADER` nor `SERVER_TLS_CLIENT_AUTH` is set.
+
+| Variable | Default | Description |
+|---|---|---|
+| `SERVER_TLS_CLIENT_AUTH` | `none` | Whether FerrisKey asks for a certificate when it terminates TLS itself: `none`, `request` or `required`. Needs `SERVER_TLS_CERT` |
+| `SERVER_MTLS_PORT` | unset | Second port that asks for the certificate, so that `SERVER_PORT` never does. Needs `SERVER_TLS_CLIENT_AUTH` |
+| `SERVER_CLIENT_CERT_HEADER` | unset | Header in which a proxy forwards the certificate |
+| `SERVER_CLIENT_CERT_TRUSTED_PROXIES` | unset | IP addresses or CIDR networks allowed to set that header, comma-separated. Required with the header |
+| `SERVER_CLIENT_CERT_PORT` | unset | The only port on which the header is read. Required with the header, and different from the other ports |
+| `SERVER_MTLS_PUBLIC_URL` | unset | The `https` origin where clients present a certificate, published as `mtls_endpoint_aliases`. Needs `SERVER_PUBLIC_URL` |
+| `REVOCATION_ALLOW_PRIVATE_ENDPOINTS` | `false` | Allow CRL and OCSP addresses that resolve to a private or loopback address |
 
 ### Caching
 
@@ -138,9 +156,9 @@ Keep the budget well under the container's memory limit. The Helm chart gives th
 
 | Variable | Default | Description |
 |---|---|---|
-| `SECRETS_ENCRYPTION_KEYS` | empty | Keys that encrypt realm signing keys, TOTP seeds and SMTP passwords in the database, written `id:base64` and separated by commas. Empty keeps them in clear and logs a warning at each start |
+| `SECRETS_ENCRYPTION_KEYS` | empty | Keys that encrypt the secrets stored in the database (signing keys, TOTP seeds, client secrets, SMTP and LDAP passwords and others), written `id:base64` and separated by commas. Empty keeps them in clear and logs a warning at each start |
 
-`--help` does not print the value. [Secrets at rest](/en/discover/guides/secrets-at-rest) covers the format, rotation and what stays unencrypted.
+`--help` does not print the value. [Secrets at rest](/en/discover/guides/secrets-at-rest) covers the format, rotation and the full list of what is encrypted.
 
 ### Authorization
 
@@ -208,6 +226,10 @@ The API validates its configuration at start and exits, printing the reason, whe
 | `WEBAPP_URL_FROM_REQUEST` | It is on and `WEBAPP_ALLOWED_HOSTS` is empty or holds an entry that is not `host`, `host:port` or `*.domain` |
 | `ACTIVE_OBSERVABILITY` | It is on and `OTLP_ENDPOINT` or `METRICS_ENDPOINT` is missing |
 | `SERVER_TLS_CERT`, `SERVER_TLS_KEY` | Only one of them is set |
+| `SERVER_TLS_CLIENT_AUTH` | It is `request` or `required` without `SERVER_TLS_CERT` |
+| `SERVER_MTLS_PORT` | `SERVER_TLS_CLIENT_AUTH` is `none`, or the port is also `SERVER_PORT` |
+| `SERVER_CLIENT_CERT_HEADER` | The trusted proxies or the port are missing, a proxy entry matches every address, or the port is also `SERVER_PORT` or `SERVER_MTLS_PORT` |
+| `SERVER_MTLS_PUBLIC_URL` | It is not an `https` origin, `SERVER_PUBLIC_URL` is missing, or client certificate handling is off |
 | `SERVER_TOKEN_MAX_IN_FLIGHT` | The value is 0 |
 
 A data migration that fails also stops the start. See [Upgrading](/en/discover/getting-started#upgrading-ferriskey).
@@ -270,7 +292,7 @@ Then run the server:
 
 ## Moving configuration between realms
 
-Portal themes, portal layouts and email templates export and import as files, and password hashes from another IAM can be imported per user. See [Export & Import](/en/discover/guides/portability).
+Portal themes, portal layouts and email templates export and import as files, and password hashes from another IAM can be imported per user. See [Export & Import](/en/discover/guides/portability). A whole realm moves to another instance with [Move a realm](/en/discover/guides/realm-migration).
 
 ## SMTP configuration
 
