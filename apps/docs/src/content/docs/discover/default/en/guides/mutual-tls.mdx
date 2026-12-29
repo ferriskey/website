@@ -45,6 +45,8 @@ SERVER_MTLS_PUBLIC_URL=https://mtls.auth.example.com
 
 `SERVER_MTLS_PORT` opens a second port that asks for the certificate, and `SERVER_PORT` then never does. Without it the setting applies to `SERVER_PORT`, where `required` also locks out browsers and health probes.
 
+`SERVER_MTLS_PUBLIC_URL` is the address clients use, not the port FerrisKey listens on. In this example, a load balancer or a firewall rule has to send port 443 of `mtls.auth.example.com` to port 3443 without terminating TLS. If clients connect to the port directly, use `https://mtls.auth.example.com:3443` instead.
+
 The handshake accepts any certificate whose key the client holds. Whether FerrisKey trusts it is decided later, for each realm.
 
 ## Behind a proxy

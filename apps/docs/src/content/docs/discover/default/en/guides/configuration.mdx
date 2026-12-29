@@ -50,7 +50,7 @@ Count more than the pool when you size PostgreSQL's `max_connections`. With the 
 | `SERVER_HOST` | `0.0.0.0` | Bind address |
 | `SERVER_PORT` | `3333` | HTTP port |
 | `SERVER_ROOT_PATH` | empty | URL path prefix, for deployments behind a reverse proxy. A leading `/` is added if you omit it, and trailing slashes are removed |
-| `SERVER_PUBLIC_URL` | unset | The origin browsers and service providers reach this deployment at, as `scheme://host[:port]`. Required for SAML. When set, OpenID Connect uses it as the issuer too |
+| `SERVER_PUBLIC_URL` | unset | The origin browsers and service providers reach this deployment at, as `scheme://host[:port]`. Required for SAML and for `SERVER_MTLS_PUBLIC_URL`. When set, OpenID Connect uses it as the issuer too |
 | `SERVER_TRUST_FORWARDED_FOR` | `false` | Read the caller's address from `X-Forwarded-For` instead of the TCP peer. See [Client addresses and throttles](#client-addresses-and-throttles) |
 | `SERVER_TOKEN_MAX_IN_FLIGHT` | 32 per CPU | Most `client_credentials` token requests served at once. Past it, a request gets 503 with `Retry-After: 1` instead of queuing. Must be at least 1 |
 | `SERVER_REQUEST_TIMEOUT_SECONDS` | `60` | Longest a request may take. Past it, the answer is 503. `0` turns the limit off |

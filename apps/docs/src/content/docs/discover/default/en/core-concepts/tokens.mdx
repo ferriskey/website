@@ -126,6 +126,8 @@ A resource server has two ways to decide whether an access token is good.
 
 Locally, it checks the signature against the realm's `jwks.json`, then `iss`, `exp` and the `aud` it expects. This needs no credential and no round trip, but it cannot see a revocation: a revoked token, or a token whose session has ended, still verifies until `exp`. A short access token lifetime bounds that window.
 
+If the token has a `cnf` claim, it is bound to a client certificate. Compare `cnf.x5t#S256` with the SHA-256 thumbprint of the certificate on the connection, and refuse the token when they differ. Introspection returns `cnf` but does not make this check for you. See [mutual TLS](/en/discover/guides/mutual-tls#bind-tokens-to-the-certificate).
+
 Through introspection, it asks FerrisKey:
 
 ```bash

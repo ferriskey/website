@@ -67,7 +67,7 @@ A disabled client keeps its whole configuration and rejects every request, which
 | `token_endpoint_auth_method` | How the client [authenticates at the token endpoint](#authenticating-at-the-token-endpoint) |
 | `jwks`, `jwks_uri` | Public keys of a client that uses `private_key_jwt` or `self_signed_tls_client_auth`, inline or at a URL. Set one of the two |
 | `certificate_subject` | Subject expected in the certificate of a `tls_client_auth` client |
-| `tls_client_certificate_bound_access_tokens` | Bind access tokens to the client's certificate. `false` by default |
+| `tls_client_certificate_bound_access_tokens` | [Bind access tokens](/en/discover/guides/mutual-tls#bind-tokens-to-the-certificate) to the client's certificate. The APIs that receive them have to check the binding. `false` by default |
 | `consent_required` | Ask the user's consent when the client requests optional scopes. `false` by default |
 | `registration_source` | `admin`, `dynamic` or `metadata_document` |
 
