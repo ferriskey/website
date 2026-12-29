@@ -71,7 +71,7 @@ The proxy has to:
 
 1. Ask for a certificate on the mTLS host only, without requiring it and without validating its chain. FerrisKey validates it against the realm.
 2. Remove any incoming `Client-Cert` header, then set it from the certificate of the connection.
-3. Send the public host as `Host`, so tokens issued there carry the same issuer, and set `X-Forwarded-Proto: https`.
+3. Send the public host as `Host` and set `X-Forwarded-Proto: https`. The issuer comes from `SERVER_PUBLIC_URL` when it is set, and from these two headers otherwise.
 4. Be the only way to reach the certificate port.
 
 Every address in `SERVER_CLIENT_CERT_TRUSTED_PROXIES` can authenticate as any certificate client. List the proxy, not the pod network of the cluster. If the proxy has no stable address, list the smallest network that holds it and restrict the port with a NetworkPolicy. FerrisKey refuses `0.0.0.0/0` and `::/0`, and logs a warning for a network wider than /16 (IPv4) or /48 (IPv6).
