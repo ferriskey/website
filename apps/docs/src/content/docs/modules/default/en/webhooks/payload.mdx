@@ -69,7 +69,7 @@ For nearly every trigger, `resource_id` is the id of the realm the event happene
 | `user.bulk_deleted` | An array with the ids of the deleted users |
 | `user.role.assigned` | The role object (`id`, `name`, `permissions` and the rest). It does not say which user received the role |
 | `auth.reset_password` | `null`. `resource_id` is the user id |
-| `auth.device_flow.initiated`, `.denied`, `.expired` | `session_id`, `realm_id`, `client_id`, `status`, `user_id` and `device_code`. The code is in clear for `initiated`, and a SHA-256 hex digest for the other two |
+| `auth.device_flow.initiated`, `.denied`, `.expired` | `session_id`, `realm_id`, `client_id`, `status`, `user_id` and `device_code`. `session_id` is a UUID, and `device_code` is the SHA-256 hex digest of the code, never the code itself |
 | `client.created`, `client.updated`, `client.maintenance.enabled`, `client.maintenance.disabled` | The client object. The client secret appears as `***` |
 | `client.deleted`, `redirect_uri.deleted`, `web_origin.deleted`, `client.saml_attribute_mapper.deleted` | The id of the removed object, as a string |
 | `redirect_uri.created`, `redirect_uri.updated`, `web_origin.created`, `client.saml_config.updated`, `client.saml_attribute_mapper.created` | The object itself |

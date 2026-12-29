@@ -122,7 +122,7 @@ docker compose up -d
 The migration files are baked into the `ferriskey-api` image (under `/usr/local/src/ferriskey/migrations`), so the `db-migrations` service applies the schema without any checked-out source. These are the same images the repository's `registry` profile uses, extracted into a self-contained file you can drop onto any host or convert to a Docker Swarm stack.
 
 :::callout{variant="info" title="Pin a version for production"}
-The images above track the `latest` tag. For reproducible deployments, pin an explicit tag on the `api`, `db-migrations` and `webapp` services, for example `ghcr.io/ferriskey/ferriskey-api:0.10.0`. Tags carry no `v` prefix. A tag such as `0.10` follows the patch releases of that minor version. Using the same tag on `api` and `db-migrations` keeps the binary and the schema in step.
+The images above track the `latest` tag. For reproducible deployments, pin an explicit tag on the `api`, `db-migrations` and `webapp` services, for example `ghcr.io/ferriskey/ferriskey-api:0.13.0`. Tags carry no `v` prefix. A tag such as `0.13` follows the patch releases of that minor version. Using the same tag on `api` and `db-migrations` keeps the binary and the schema in step.
 :::
 
 ## Upgrading FerrisKey
@@ -257,6 +257,6 @@ Set up OpenID Connect SSO for an application with the FerrisKey dashboard.
 Every environment variable, with defaults and the checks the API runs at start.
 :::
 :::card{label="Secrets at rest" icon="lucide:lock" href="/en/discover/guides/secrets-at-rest"}
-Encrypt realm signing keys, TOTP seeds and SMTP passwords in the database.
+Encrypt the signing keys, client secrets and other secrets stored in the database.
 :::
 ::::
