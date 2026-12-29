@@ -7,7 +7,7 @@ order: 91
 
 # Login actions
 
-Everything else in this documentation is the surface an *application* integrates with: the OIDC endpoints, the admin API. This page is the other kind. `login-actions` is the family the **portal itself** calls: the 20 endpoints behind the login page, the MFA challenge, the password reset and the passkey prompts.
+Everything else in this documentation is the surface an *application* integrates with: the OIDC endpoints, the admin API. This page is the other kind. `login-actions` is the family the **portal itself** calls: the 23 endpoints behind the login page, the MFA challenge, the password reset and the passkey prompts.
 
 You do not touch them when you connect an application. You touch them when you **replace the portal** with your own UI and need to drive the same flows.
 
@@ -27,7 +27,7 @@ A sign-in is tracked by an auth session, and the browser carries it in the `FERR
 
 | Credential | Endpoints |
 |---|---|
-| No token | `authenticate`, `verify-email`, `send-magic-link`, `verify-magic-link`, `forgot-password`, `verify-reset-token`, `reset-password`, `passkey-request-options`, `passkey-authenticate` |
+| No token | `authenticate`, `verify-email`, `send-magic-link`, `verify-magic-link`, `forgot-password`, `verify-reset-token`, `reset-password`, `passkey-request-options`, `passkey-authenticate`, and the three `accounts` calls, which use the `FERRISKEY_DEVICE` cookie |
 | The step token cookie | `setup-otp`, `verify-otp`, `challenge-otp`, `update-password`, `burn-recovery-code`, `webauthn-public-key-create-options`, `webauthn-public-key-create` |
 | A Bearer access token | `generate-recovery-codes`, `webauthn-public-key-request-options`, `webauthn-public-key-authenticate`, `resend-verification-email` |
 
@@ -114,6 +114,20 @@ The reset email only goes out when the realm has an SMTP configuration and a `re
 | `GET` | `/login-actions/verify-magic-link` | Consume the token and return the redirect URL, with an authorization code, in `url` |
 
 The link is bound to the browser that asked for it. `verify-magic-link` answers 401 `invalid_magic_link` when the `FERRISKEY_SESSION` cookie differs from the session stored at send time. See [Magic Links](/en/modules/trident/magic-links) for the failure modes.
+
+## Account chooser
+
+These calls drive the [account chooser](/en/discover/core-concepts/authentication#account-chooser). The browser is identified by the `FERRISKEY_DEVICE` cookie.
+
+| Method | Path | What it does |
+|---|---|---|
+| `GET` | `/login-actions/accounts` | List the accounts this browser remembers |
+| `POST` | `/login-actions/accounts/select` | Continue with one of them. The body is `{ "session_id": "…" }` |
+| `DELETE` | `/login-actions/accounts/{session_id}` | Forget an account on this browser. Its session goes on |
+
+An entry has `session_id`, `display_name`, `state`, `last_seen_at`, `is_active` and `requires_reauthentication`, plus `masked_email` when the realm shows it.
+
+`select` answers 200 in two cases. When the session can be used as it is, `url` holds the redirect and the `FERRISKEY_SSO` cookie is set. Otherwise the answer is `{ "status": "requires_credentials", "login_hint": "…" }`, and your page asks for the password. A session that this browser does not know answers 404.
 
 ## Device flow
 

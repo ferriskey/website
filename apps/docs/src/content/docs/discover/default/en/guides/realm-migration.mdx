@@ -1,0 +1,96 @@
+---
+title: Move a realm
+description: "Export a whole FerrisKey realm to one encrypted file and import it on another instance with its ids, keys and sessions."
+icon: truck
+order: 31
+---
+
+# Move a realm to another instance
+
+FerrisKey can export a realm to one encrypted file and import it on another instance with every id kept: the realm, the users (the `sub` of their tokens), the clients, the roles, the signing keys and their `kid`, the sessions and the refresh tokens. Tokens issued before the move keep validating, and users stay signed in.
+
+To load realms from Keycloak or Zitadel, use the [ferris-ctl importer](/en/cli/import/overview) instead.
+
+## Before you start
+
+- Stop the traffic to the realm at your reverse proxy before the export, and keep it stopped until the proxy points at the target. FerrisKey does not freeze the realm, and anything written on the source after the export is lost.
+- Keep the same public URL. The issuer in every token contains it, so the switch happens at the proxy.
+- Give the target the same `WEBAPP_URL` as the source. Passkeys are bound to it. With `WEBAPP_URL_FROM_REQUEST`, the target has to see the same `Host` and `X-Forwarded-Proto`, and list that host in `WEBAPP_ALLOWED_HOSTS`.
+- Run the same FerrisKey version on the target, or a newer one.
+- Sign in on both instances as an administrator of `master` who can create realms and who manages the exported realm.
+- Choose a passphrase of 16 to 1024 printable ASCII characters.
+
+The `master` realm cannot be moved.
+
+:::callout{variant="danger" title="The file holds the realm's secrets"}
+Whoever has the file and the passphrase has the signing keys and the password hashes of the realm. Keep the passphrase out of your shell history, and delete the file after the move.
+:::
+
+## Move the realm
+
+::::step-group
+:::step{title="Stop the traffic"}
+Block the realm at the proxy.
+:::
+
+:::step{title="Export"}
+```bash
+curl -sS --fail-with-body -X POST "https://source.example/realms/acme/export" \
+  -H "Authorization: Bearer $ADMIN_TOKEN" \
+  -H "X-Ferriskey-Bundle-Passphrase: $PASSPHRASE" \
+  -o acme.fkrb
+```
+
+Stop here if `curl` exits with an error. A truncated file is refused at import.
+:::
+
+:::step{title="Import on the target"}
+```bash
+curl -sS -X POST "https://target.example/realms/import" \
+  -H "Authorization: Bearer $TARGET_ADMIN_TOKEN" \
+  -H "X-Ferriskey-Bundle-Passphrase: $PASSPHRASE" \
+  -H "Content-Type: application/vnd.ferriskey.realm-bundle" \
+  --data-binary @acme.fkrb \
+  -o import-report.json --write-out '%{http_code}\n'
+```
+
+`201` means the realm was created, and `200` that it existed and was overwritten. The report lists the rows written for each table. Any other status means that nothing was imported.
+:::
+
+:::step{title="Point the proxy at the target"}
+Check that the target serves the realm, then open the traffic again.
+:::
+
+:::step{title="Clean up"}
+Delete the realm on the source, and the file.
+:::
+::::
+
+With a `SERVER_ROOT_PATH`, add it before `/realms` in both URLs.
+
+## When the import does not finish
+
+The import is one transaction. A wrong passphrase, a damaged file, or a row that clashes with another realm of the target (`409`) leaves the target as it was.
+
+If `curl` ends without a status, the target may have saved the realm before the answer was lost. Keep the traffic stopped and run the same import again.
+
+`unfinished_steps` in the report lists what failed after the realm was written. Import the same file again to finish.
+
+:::callout{variant="warning" title="Do not import again after the switch"}
+A second import writes every row of the file again. Once the target serves traffic, it would undo what changed there since.
+:::
+
+## What moves
+
+| Moves | Does not move |
+|---|---|
+| Settings, password policy, SMTP configuration, email templates, portal themes and layouts | Logins in progress |
+| Clients, SAML configuration, roles, scopes and mappers | Magic links, password reset and email verification tokens |
+| Users, password hashes, OTP and passkey credentials, attributes, consents | Enrolments in progress |
+| Identity providers with their mappers and links, user federation providers | Webhook deliveries that are waiting |
+| Organizations, groups, webhooks, token exchange policies, authorization model | Compass traces |
+| Sessions, refresh tokens, revocations, signing keys and the audit trail | |
+
+The two instances do not need the same `SECRETS_ENCRYPTION_KEYS`. FerrisKey opens the secrets with the keys of the source and seals them with those of the target.
+
+[SeaWatch](/en/modules/seawatch/event-types) records `realm_exported` and `realm_imported`. The [file format](https://github.com/ferriskey/ferriskey/blob/main/docs/realm-migration.md#file-format) is documented for tools that want to read it.

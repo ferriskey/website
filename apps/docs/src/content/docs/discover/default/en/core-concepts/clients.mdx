@@ -57,6 +57,7 @@ A disabled client keeps its whole configuration and rejects every request, which
 | `redirect_uris` | Allowed redirect URIs after authentication |
 | `direct_access_grants_enabled` | Allow the deprecated password grant type |
 | `oauth_device_code_grant_enabled` | Allow the device code grant, used by CLIs and other browserless clients |
+| `require_pushed_authorization_requests` | Refuse an authorization request that was not [pushed](/en/discover/core-concepts/authentication#pushed-authorization-requests) first. `false` by default |
 | `require_pkce` | Require an S256 code challenge on the authorization code flow. `true` by default on new clients |
 | `public_client` | Public client: no secret, so PKCE carries the protection |
 | `service_account_enabled` | Enable client credentials grant |
@@ -82,6 +83,38 @@ A confidential client proves who it is with `client_secret_basic` (an HTTP Basic
 The username and password of a Basic header are form-decoded, as RFC 6749 §2.3.1 requires. A secret that contains `+` or `%` must therefore be percent-encoded before it is base64-encoded, or FerrisKey reads a different secret than the one you meant to send.
 
 The `client_credentials` grant needs a confidential client with `service_account_enabled`, and it returns an access token with no refresh token. The [token endpoint](/en/discover/core-concepts/authentication#the-token-endpoint) section lists the errors and the throttles that apply.
+
+## Rotating the secret
+
+A client can hold two valid secrets for a while, so you can change the secret without an outage. On the client's **Credentials** tab, choose **Rotate secret** and say how long to **Keep the current secret working for**, from **Not at all** to 30 days. Copy the new secret into the application before that time is over.
+
+```json title="POST /realms/home/clients/{client_id}/client-secret/rotate"
+{ "grace_period_secs": 86400 }
+```
+
+The answer holds the new `client_secret` and `previous_secret_expires_at`. With `0`, or without the field, the old secret stops working at once. The maximum is 2592000 seconds (30 days). The request needs a JSON body, even an empty object.
+
+| Call | Effect |
+|---|---|
+| `GET …/client-secret` | Returns the secret, and the previous one while it is valid |
+| `POST …/client-secret/rotate` | Creates a new secret. A second rotation during the grace period ends the oldest secret at once |
+| `DELETE …/client-secret/previous` | Ends the previous secret before its time. Answers 404 when there is none |
+
+These calls need `manage_clients` or `manage_realm`. They answer 403 when the client's service account holds permissions that you do not. A public client has no secret, and rotating it answers 400.
+
+[SeaWatch](/en/modules/seawatch/event-types#clients) records the rotation, the early revocation and the expiry of a previous secret.
+
+## Migrating a client
+
+To move an application from another FerrisKey or another IAM without touching its configuration, create the client with the values it already has. `POST /realms/{realm_name}/clients` accepts:
+
+| Field | Rule |
+|---|---|
+| `id` | The internal id of the client, a UUID |
+| `service_account_user_id` | The id of its service account, which is the `sub` of its tokens. Only with `service_account_enabled` |
+| `secret` | 32 to 95 printable ASCII characters. Refused for a public client, and when it starts with `fk1:` |
+
+An id that is already used answers 409. To move a whole realm, use the [realm export](/en/discover/guides/realm-migration).
 
 ## Redirect URIs
 
@@ -118,7 +151,7 @@ A client is not one object: several of its properties are collections with their
 | Post-logout redirects | `GET POST` `…/{client_id}/post-logout-redirects`, `PUT DELETE` `…/post-logout-redirects/{uri_id}` | Where it may send the browser after logout |
 | Web origins | `GET POST` `…/{client_id}/web-origins`, `DELETE` `…/web-origins/{web_origin_id}` | Browser origins allowed to call realm-scoped routes |
 | Client roles | `GET POST` `…/{client_id}/roles` | Roles scoped to this client |
-| Client secret | `GET` `…/{client_id}/client-secret` | Reading it raises `client_secret_viewed` in the audit log |
+| Client secret | `GET` `…/{client_id}/client-secret`, `POST` `…/client-secret/rotate`, `DELETE` `…/client-secret/previous` | See [rotating the secret](#rotating-the-secret). Reading it raises `client_secret_viewed` in the audit log |
 | Scope assignment | `PUT DELETE` `…/default-client-scopes/{scope_id}` and `…/optional-client-scopes/{scope_id}` | See [Client scopes](/en/discover/core-concepts/client-scopes) |
 | Token exchange policies | `GET POST` `…/{client_id}/token-exchange-policies`, `DELETE` `…/token-exchange-policies/{policy_id}` | Which other clients this client may obtain tokens for. See [token exchange](/en/discover/core-concepts/token-exchange) |
 

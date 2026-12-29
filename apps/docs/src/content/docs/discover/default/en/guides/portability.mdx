@@ -7,7 +7,7 @@ order: 22
 
 # Export & Import
 
-Four things in FerrisKey are portable: portal themes, portal layouts, email templates, and password hashes coming from another identity provider. Everything else is configured per realm and stays there.
+Four things in FerrisKey move on their own: portal themes, portal layouts, email templates, and password hashes coming from another identity provider. To move everything at once, a whole realm can be exported to one file: see [Move a realm](/en/discover/guides/realm-migration).
 
 The four solve different problems, and the asymmetries between them are deliberate.
 
@@ -16,7 +16,8 @@ The four solve different problems, and the asymmetries between them are delibera
 | Portal theme | Yes | Yes | Build a brand once, ship it to every realm |
 | Portal layout | Yes | Yes | Same, for the page structure |
 | Email template | Yes | Yes | Same, and hand MJML to a designer |
-| Password hash | No | Yes | Migrate users off another IAM. There is no export, on purpose |
+| Password hash | No | Yes | Migrate users off another IAM. No endpoint returns a hash |
+| [Whole realm](/en/discover/guides/realm-migration) | Yes | Yes | Move a realm to another instance, encrypted with a passphrase |
 
 ## Portal themes
 
@@ -25,7 +26,7 @@ GET  /realms/{realm_name}/portal/themes/{theme_id}/export
 POST /realms/{realm_name}/portal/themes/import
 ```
 
-The export is a JSON envelope carrying the theme's design tokens, all 13 of its page trees, and the layout that frames it. The layout travels by value, inside the file. That is what makes the file self-contained: importing it into another realm or another deployment recreates the layout too and binds it to the new theme, rather than dangling a reference to a layout id that does not exist there.
+The export is a JSON envelope carrying the theme's design tokens, all 14 of its page trees, and the layout that frames it. The layout travels by value, inside the file. That is what makes the file self-contained: importing it into another realm or another deployment recreates the layout too and binds it to the new theme, rather than dangling a reference to a layout id that does not exist there.
 
 <img class="only-light" src="/dashboard/portal_themes-light.jpg" alt="FerrisKey portal themes tab with the Import action" />
 <img class="only-dark" src="/dashboard/portal_themes-dark.jpg" alt="FerrisKey portal themes tab with the Import action" />
@@ -123,7 +124,7 @@ To see how far the migration has got, read each user's credentials: the password
 
 <Callout variant="danger" title="There is no export counterpart, and that is the point">
 
-FerrisKey will not hand you its password hashes. An endpoint that exports credential material is an endpoint that exfiltrates it, and no legitimate migration needs to leave this way. If you are moving off FerrisKey, run both systems side by side and let users re-authenticate.
+No endpoint returns the password hashes of your users. They only leave inside an encrypted [realm export](/en/discover/guides/realm-migration), which another FerrisKey can read. If you are moving off FerrisKey, run both systems side by side and let users re-authenticate.
 
 </Callout>
 
@@ -131,9 +132,9 @@ FerrisKey will not hand you its password hashes. An endpoint that exports creden
 
 An imported password is not checked against the realm's [password policy](/en/discover/core-concepts/password-policy), since the plaintext was never seen. The policy applies the next time that user changes their password. To make the whole migrated population choose a new one, reset each password as temporary after the import or import with `temporary` set to `true`.
 
-## What is not portable
+## Everything else
 
-Realms, clients, users, roles, scopes and organizations have no export/import endpoints. Moving those is the job of the [ferris-ctl importer](/en/cli/import/overview), which reads a description file, a live Keycloak or a live Zitadel and creates the objects through the ordinary API.
+Clients, users, roles, scopes and organizations have no export of their own. They move together with [their realm](/en/discover/guides/realm-migration). To load them from another product, use the [ferris-ctl importer](/en/cli/import/overview), which reads a description file, a live Keycloak or a live Zitadel and creates the objects through the ordinary API.
 
 ## Permissions
 
@@ -142,8 +143,9 @@ Realms, clients, users, roles, scopes and organizations have no export/import en
 | Portal theme, portal layout | `manage_realm` | `manage_realm` |
 | Email template | `view_email_templates` or `manage_email_templates` | `manage_email_templates` |
 | Password hash | none | `manage_users` |
+| Whole realm | Management of the realm, by a `master` administrator who can create realms | The same |
 
-`manage_realm` grants all of them.
+`manage_realm` grants the first three.
 
 ::::card-group{cols=2}
 :::card{label="Portal" icon="lucide:palette" href="/en/modules/portal/overview"}

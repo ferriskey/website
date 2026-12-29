@@ -1,6 +1,6 @@
 ---
 title: Overview
-description: "Theme and lay out the public authentication pages a realm renders: colours, typography, and the thirteen page types."
+description: "Theme and lay out the public authentication pages a realm renders: colours, typography, and the fourteen page types."
 icon: palette
 order: 90
 ---
@@ -23,9 +23,9 @@ Both are per realm, so two realms in one deployment can look nothing alike.
 
 A realm can hold any number of themes, and **exactly one is active** at a time. The active one is what the portal renders. Everything else is a draft you can work on without touching what users see.
 
-### The thirteen page types
+### The fourteen page types
 
-A theme carries content for thirteen pages. All of them:
+A theme carries content for fourteen pages. All of them:
 
 | Page type | Rendered when |
 |---|---|
@@ -42,6 +42,7 @@ A theme carries content for thirteen pages. All of them:
 | `device_verify` | A device-flow user code is being entered |
 | `device_verified` | The device flow was approved |
 | `consent` | The user is asked to grant optional scopes to a client. See [Consent](/en/discover/core-concepts/consent) |
+| `account_chooser` | The application asks for the [account chooser](/en/discover/core-concepts/authentication#account-chooser) and the realm offers it |
 
 Editing one page at a time:
 
@@ -62,13 +63,13 @@ POST /realms/{realm_name}/portal/themes/{theme_id}/activate
 
 `page-requirements` lists the block types each page must contain, which is what to show a designer rather than a bare "not activatable". A failed activation answers 422 with the missing blocks for each invalid page.
 
-Two of the thirteen pages, `email_verified` and `device_verified`, require no block: a static heading and text is a valid page. The `consent` page requires the blocks `consent_scopes`, `consent_allow_button` and `consent_deny_button`.
+Two of the fourteen pages, `email_verified` and `device_verified`, require no block: a static heading and text is a valid page. The `consent` page requires the blocks `consent_scopes`, `consent_allow_button` and `consent_deny_button`, and the `account_chooser` page the block `account_list`.
 
 A theme created through the API starts with empty page trees, so it is not activatable until you fill every page that has requirements. The console fills each page with a default composition when you create a theme there, so a new console theme is activatable at once.
 
-<Callout variant="warning" title="Themes that predate the consent page">
+<Callout variant="warning" title="Themes that predate the newer pages">
 
-A theme that existed before the `consent` page type was added holds an empty consent page. It is not activatable until you fill that page in, and the same goes for importing a file that carries no `consent` tree. If activation fails on a theme that was fine before, check `consent` first.
+A theme created before the `consent` or `account_chooser` page type existed holds an empty page for it. It is not activatable until you fill that page in, and the same goes for importing a file without that page. If activation fails on a theme that was fine before, check those two pages first.
 
 </Callout>
 
@@ -160,7 +161,7 @@ Create a new theme instead of editing the active one. The active theme is servin
 :::
 
 :::step{title="Fill every page"}
-Thirteen page types, and every one with required blocks must be valid for activation. `page-requirements` lists what each needs.
+Fourteen page types, and every one with required blocks must be valid for activation. `page-requirements` lists what each needs.
 :::
 
 :::step{title="Check the flows you do not think about"}

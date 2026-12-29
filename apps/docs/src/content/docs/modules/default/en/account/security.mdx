@@ -133,10 +133,11 @@ Removing the authenticator or a passkey answers 409 when it would leave the acco
 | `POST` | `{realm}/users/me/passkeys/options` | Password-proved |
 | `POST` | `{realm}/users/me/passkeys` | Password-proved |
 | `DELETE` | `{realm}/users/me/passkeys/{credential_id}` | Password-proved |
-| `GET` | `{realm}/users/{user_id}/sessions` | None, for the caller's own id |
-| `DELETE` | `{realm}/users/{user_id}/sessions/{session_id}` | None, for the caller's own id |
+| `GET` | `{realm}/users/me/sessions` | None |
+| `DELETE` | `{realm}/users/me/sessions/{session_id}` | None |
+| `POST` | `{realm}/users/me/sessions/revoke-others` | None |
 
-No permission governs the `/users/me` calls. The token identifies the subject, and the subject is the target. The two session calls take the caller's own id without a permission and need `manage_users` for anyone else's, as described in [Account](/en/modules/account/overview#sessions).
+No permission governs the `/users/me` calls. The token identifies the subject, and the subject is the target. The session calls are described in [Account](/en/modules/account/overview#sessions).
 
 ## What gets recorded
 

@@ -1,0 +1,53 @@
+---
+title: Signing keys
+description: "List, rotate and revoke the keys a FerrisKey realm signs its tokens and SAML documents with."
+icon: rotate-cw
+order: 24
+---
+
+# Signing keys
+
+Each realm has its own RSA keys. One of them is active and signs the realm's tokens (RS256) and its SAML documents. The others are kept so that what they signed can still be verified, or for the record.
+
+## Key states
+
+| Status | Signs | Published in the JWKS | How it gets there |
+|---|---|---|---|
+| `active` | Yes | Yes | Created with the realm, or by a rotation |
+| `passive` | No | Yes, until `retire_at` | A rotation replaced it |
+| `retired` | No | No | Its `retire_at` has passed |
+| `revoked` | No | No | An administrator revoked it |
+
+## Rotate a key
+
+A rotation creates a new active key. The previous one becomes passive and stays published for the longest token lifetime set on the realm or on one of its clients, plus 60 seconds. Every token it signed therefore expires before the key goes away, and nobody has to sign in again.
+
+The JWKS answer may be cached for five minutes. A resource server that reads an unknown `kid` in a token should fetch the JWKS again.
+
+A SAML service provider that keeps a copy of the signing certificate does not follow a rotation by itself. Give it the new certificate from the [descriptor](/en/discover/core-concepts/saml).
+
+## Revoke a key
+
+Revoke a key when its private part may have leaked. FerrisKey removes it from the JWKS and from the SAML descriptor at once, and refuses every token it signed. When you revoke the active key, FerrisKey first creates a new active one.
+
+:::callout{variant="warning" title="A revoked key cannot be restored"}
+Every token signed by the key stops working, refresh tokens included. Users sign in again. An API that cached the JWKS keeps accepting the old tokens until its cache expires.
+:::
+
+## In the console
+
+Open **Realm Settings**, then the **Keys** tab. It lists the keys with their status and dates, with the **Rotate key** and **Revoke** actions.
+
+## Through the API
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/realms/{realm_name}/keys` | List the keys, newest first. The private part is never returned |
+| `POST` | `/realms/{realm_name}/keys/rotate` | Rotate. Answers `201` with the new active key |
+| `POST` | `/realms/{realm_name}/keys/{kid}/revoke` | Revoke one key. Revoking it twice changes nothing |
+
+A key has a `kid`, an `algorithm`, a `status`, `created_at`, and `rotated_at`, `retire_at` and `revoked_at` when they apply. Listing needs the right to view the realm. Rotating and revoking need `manage_realm`.
+
+[SeaWatch](/en/modules/seawatch/event-types) records `signing_key_rotated` and `signing_key_revoked`.
+
+This is not the encryption of the private keys in the database, which has its own keys and its own rotation: see [Secrets at rest](/en/discover/guides/secrets-at-rest).
