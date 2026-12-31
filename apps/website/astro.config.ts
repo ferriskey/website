@@ -6,6 +6,9 @@ import { defineConfig } from 'astro/config'
 
 export default defineConfig({
   site: process.env.PUBLIC_WEBSITE_URL || undefined,
+  redirects: {
+    '/roadmap': 'https://github.com/orgs/ferriskey/projects/1',
+  },
   integrations: [
     react(),
     thumbnailIntegration({
