@@ -2,7 +2,6 @@
 import Base from './base.astro'
 import { WebsiteNavbar } from '../components/website-navbar'
 import SiteFooter from '@explainer/ui/components/site-footer.astro'
-import { ui } from '../i18n/ui'
 import { lastUpdated } from '../lib/legal'
 
 interface Props {
@@ -17,7 +16,6 @@ const appUrlOverrides = {
   blog: import.meta.env.PUBLIC_BLOG_URL,
 }
 
-const translations = ui.fr
 const updated = {
   en: new Date(lastUpdated).toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }),
   fr: new Date(lastUpdated).toLocaleDateString('fr-FR', { year: 'numeric', month: 'long', day: 'numeric' }),
@@ -84,7 +82,7 @@ const updated = {
   }
 </style>
 
-<script is:inline define:vars={{ translations }}>
+<script is:inline>
   function detectLocale() {
     const match = document.cookie.match(/(?:^|; )locale=([^;]*)/)
     const cookie = match ? match[1] : null
@@ -97,16 +95,9 @@ const updated = {
 
   function applyTranslations() {
     const locale = detectLocale()
-    document.documentElement.lang = locale
 
     document.querySelectorAll('[data-locale]').forEach(function (el) {
       el.hidden = el.getAttribute('data-locale') !== locale
-    })
-
-    document.querySelectorAll('[data-t]').forEach(function (el) {
-      const key = el.getAttribute('data-t')
-      if (!el.dataset.tDefault) el.dataset.tDefault = el.textContent
-      el.textContent = locale === 'fr' && translations[key] ? translations[key] : el.dataset.tDefault
     })
   }
 

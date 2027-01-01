@@ -1,0 +1,179 @@
+---
+title: "Webhook 丟失會讓生產資料出錯"
+description: "當 IAM 管理身份而業務應用保留本地副本時，同步依賴事件通知。本文介紹 webhook 的投遞保證、應用停機時的行為，以及 FerrisKey 投遞隊列的機制和成本。"
+short_description: "業務應用無法訪問時，才能看出 webhook 如何處理投遞失敗。"
+date: 2026-11-15
+tags: [webhooks, architecture, integration, reliability, ferriskey, iam]
+status: published
+author: leadcode_dev
+---
+
+愛麗絲改了姓。管理員在 IAM 中更新她的個人資料，界面確認保存後，大家便繼續工作。但人力資源應用有自己的 `employees` 表，其中也有 `lastname` 字段。如果沒有收到身份變更通知，它就會繼續用舊姓出具文件，既不報錯也不告警，直到有人察覺。
+
+身份系統和保存部分身份字段副本的應用並存時，同一條信息有兩個來源，其中只有一個是正確的。問題在於你將如何發現兩邊的資料已經出現偏差，以及偏差會持續多久。
+
+## 讓兩個資料庫保持一致的三種辦法
+
+每次讀取都查詢 IAM 可以省去本地副本，卻會讓應用依賴 IAM 的可用性，並為每次讀取增加一次網路調用。輪詢可以保留副本，但資料的新鮮度取決於輪詢間隔。共用資料庫則意味著雙方都很難再獨立修改這個約定。
+
+Webhook 採用事件通知。變更發生時，IAM 主動發出通知，應用繼續快速讀取本地副本，無需反復詢問有沒有變化。
+
+Webhook 承諾通知你，但網路中斷、應用重啓或部署多花了三分鐘，都可能打斷通知。沒有失敗處理機制的 webhook 會把原本可檢測的同步問題隱藏起來。要評估一個 webhook 系統，主要得看它如何處理失敗。
+
+## 一個簡單例子：姓名變更
+
+在 FerrisKey 中，webhook 屬於一個 realm，指向一個端點，並訂閱指定事件。人力資源應用可以這樣配置：
+
+```json title="POST /realms/acme/webhooks"
+{
+  "name": "HR sync",
+  "description": "Keeps the employees table aligned with identities",
+  "endpoint": "https://hr.acme.example/webhooks/ferriskey",
+  "headers": { "X-Webhook-Source": "ferriskey" },
+  "subscribers": ["user.created", "user.updated", "user.deleted"]
+}
+```
+
+Webhook 可以訂閱 38 種事件，按使用者、客戶端、角色、realm、認證等資源分類。文檔說明，0.10.0 的伺服器端實際只發出其中 33 種。剩下五種可以訂閱，但不會收到通知。依賴某個事件前，請查閱[事件列表](https://docs.ferriskey.rs/en/modules/webhooks/triggers)。
+
+管理員更新愛麗絲的資料後，FerrisKey 會發送 POST 請求，請求體如下：
+
+```json title="user.updated (excerpt)"
+{
+  "event": "user.updated",
+  "timestamp": "2026-03-17T14:30:00.123456+00:00",
+  "resource_id": "01914b3c-1234-7f5a-b456-000000000001",
+  "data": {
+    "id": "01914b3c-5678-7f5a-b456-000000000002",
+    "username": "alice",
+    "firstname": "Alice",
+    "lastname": "Martin",
+    "email": "alice@example.com",
+    "updated_at": "2026-03-17T14:30:00.101234Z"
+  }
+}
+```
+
+這裡有兩個容易誤解的地方。首先，幾乎所有事件的 `resource_id` 都是 realm ID，相關使用者的 ID 要從 `data.id` 讀取。其次，`data` 的結構隨事件而異。`user.updated` 通常包含完整使用者，`client.deleted` 只有 ID，而 `auth.reset_password` 的值為 `null`。
+
+:::callout{variant="warning"}
+移除使用者角色也會觸發 `user.updated`，此時 `data` 包含角色。直接讀取 `data.firstname` 的處理程式可能用 `undefined` 覆蓋姓名。將事件作為資料變更處理前，請確認存在 `data.username`。
+:::
+
+只要寫入操作能夠應對異常，應用端的處理程式就只需幾行：
+
+```ts title="webhooks/ferriskey.ts"
+const { event, data } = JSON.parse(rawBody.toString('utf8'))
+
+if (event === 'user.updated' && data.username) {
+  await db.query(
+    `INSERT INTO employees (iam_user_id, firstname, lastname, iam_updated_at)
+     VALUES ($1, $2, $3, $4)
+     ON CONFLICT (iam_user_id) DO UPDATE
+        SET firstname = EXCLUDED.firstname,
+            lastname = EXCLUDED.lastname,
+            iam_updated_at = EXCLUDED.iam_updated_at
+      WHERE employees.iam_updated_at < EXCLUDED.iam_updated_at`,
+    [data.id, data.firstname, data.lastname, data.updated_at],
+  )
+}
+
+res.writeHead(204).end()
+```
+
+`WHERE employees.iam_updated_at < EXCLUDED.iam_updated_at` 同時處理三種情況。重復投遞不會改變資料，晚到的舊事件會被忽略，漏掉創建事件時，第一條更新也可以插入記錄，前提是表允許僅憑資料字段創建記錄。寫入本身就能容忍亂序和重復，無需額外的恢復邏輯。
+
+處理 `data` 前還應驗證簽名。FerrisKey 用 webhook 密鑰對 `{timestamp}.{raw body}` 計算 HMAC-SHA256，並將結果放在 `x-ferriskey-signature` 中。完整示例見[承載內容文檔](https://docs.ferriskey.rs/en/modules/webhooks/payload#verifying-the-signature)。時間戳參與簽名，截獲請求的人無法僅靠改寫請求頭來延後重放。也可配置靜態 `Authorization` 請求頭，它能證明調用方知道權杖，但無法驗證請求體的完整性。
+
+## FerrisKey 在發送請求前檢查甚麼
+
+從 IAM 的角度看，webhook 是向使用者指定地址發出的請求，需要防範 SSRF。FerrisKey 拒絕保存非 `https` 端點、包含憑據的 URL，以及環回、私有或連結本機地址。每次投遞解析主機名時都會重新檢查。僅在本地開發時可用 `WEBHOOK_ALLOW_PRIVATE_ENDPOINTS=true` 解除限制，生產環境必須保持限制開啓。
+
+FerrisKey 的連接超時是 5 秒，總超時是 10 秒。任何 `2xx` 都算投遞成功，且不會跟隨重定向。因此從 `http` 跳到 `https` 的 `301` 會記為失敗。端點返回的狀態碼直接決定此次投遞的結果。
+
+## 端點返回錯誤時的自動重試
+
+傳輸失敗、DNS 解析失敗和 `5xx`、`408`、`429` 會觸發重試。配置無效、地址被拒絕或其他 HTTP 狀態碼（如 `400`、`401`、`404`）會直接進入 `failed` 狀態。部署時的 `503` 可以重試，但端點因簽名無效返回的 `401` 無法靠重試解決。
+
+重試採用帶隨機抖動的指數退避，由四個設置控制：
+
+| 設置 | 默認值 | 取值範圍 |
+|---|---|---|
+| `max_attempts` | 5 | 1 至 20 |
+| `base_delay_ms` | 500 毫秒 | 100 毫秒至 60 秒 |
+| `max_delay_ms` | 30 秒 | 至少為 `base_delay_ms` |
+| `max_total_delay_ms` | 120 秒 | 至少為 `max_delay_ms` |
+
+每次重試的等待時間從零到一個上限之間隨機抽取，上限隨重試次數翻倍。默認上限依次為 1、2、4、8 秒。假如應用下線導致一百條投遞同時失敗，隨機抖動可以避免恢復時這些請求在同一毫秒湧入。一次重試也可能幾乎立即發生。
+
+每個字段依次採用 webhook、realm、系統默認三個層級的設置。Webhook 可以只提高 `max_attempts`，繼續繼承延遲設置。讀取配置時，`retry_policy` 列出覆蓋值，`effective_retry_policy` 列出生效值。
+
+## 業務應用停機時
+
+這裡可以看出 webhook 系統和在 `try/catch` 中調用 `fetch` 的區別。假設人力資源應用停機，而管理員仍在 IAM 中修改使用者資料。
+
+默認配置下會發生以下情況：
+
+1. 管理員的操作成功。文檔明確說明，操作不會等待端點，端點不可達也不會讓操作失敗。
+2. FerrisKey 在發送前為每個訂閱的 webhook 記錄一條投遞。首次發送失敗後，系統安排重試。
+3. 達到五次嘗試或 120 秒後，以先到者為準，投遞進入 `failed` 狀態。
+4. FerrisKey 在 SeaWatch 記錄 `webhook_delivery_exhausted` 事件，其中包含投遞 ID、最後一個錯誤碼和嘗試次數。
+
+默認配置為端點留出了約兩分鐘的恢復時間。若停機一小時，就需要後續的恢復機制。
+
+可以按 webhook 或 realm 延長重試窗口：
+
+```json title="PUT /realms/acme/webhooks/{webhook_id} (excerpt)"
+{
+  "retry_policy": {
+    "max_attempts": 20,
+    "max_delay_ms": 300000,
+    "max_total_delay_ms": 3600000
+  }
+}
+```
+
+最多 20 次嘗試限制了自動重試能覆蓋的時間。假設最大延遲為 5 分鐘，將 19 次重試的等待上限相加，結果約為一小時。由於每次實際等待都在零和上限之間隨機抽取，平均窗口更接近半小時。這是根據文檔規則估算的量級，說明退避適合處理短暫故障。
+
+較長的停機可以通過手動重放恢復。可針對 `webhook_delivery_exhausted` 設置告警，它表示端點持續不可達，系統已放棄投遞。應用恢復後，調用：
+
+```text
+POST /realms/acme/webhooks/{webhook_id}/deliveries/{delivery_id}/retry
+```
+
+成功時返回 `202`。如果投遞仍為 `pending` 或 `delivering`，則返回 `409`，需要等它結束。重放會保留原始承載內容，用新的時間戳重新簽名，所以收到的是原事件發生時的資料。如果愛麗絲已第二次改名，按你的重放順序，舊事件可能在新事件之後到達。前面處理程式中的 `updated_at` 判斷會避免舊記錄覆蓋新記錄。
+
+排查時先確認 webhook 訂閱了事件，控制台會標記未訂閱事件的 webhook。再查該事件是否有投遞記錄，以及觸發器名稱是否正確。`last_status_code` 能幫助判斷端點返回了甚麼，`last_error_code` 則有助於排查訪問端點的過程。修復後可立即重放來驗證效果。
+
+## 隊列帶來的好處和成本
+
+底層使用 PostgreSQL 的 `webhook_deliveries` 表，來自 FerrisKey 的持久化投遞改動（[#1340](https://github.com/ferriskey/ferriskey/pull/1340)）。以下數字來自程式碼，今後可能變化。
+
+事件發生時，FerrisKey 找出訂閱它的 webhook，為每個 webhook 寫入一條 `pending` 記錄，完整承載內容以 JSONB 保存。第一次投遞幾乎立即經由容量為 1024 的內存通道發出，最多併發發送 16 條。通道滿時，投遞等待後台任務的下一輪處理。任務每 5 秒喚醒一次，通過 `FOR UPDATE SKIP LOCKED` 最多領取 8 條到期投遞，避免 FerrisKey 實例爭搶同一條記錄。領取後持有 10 分鐘租約。實例退出後，租約到期，記錄重新進入隊列。清理任務每小時刪除已完成超過 30 天的投遞。
+
+這樣做的好處：
+
+- 解耦。管理員操作不受端點延遲或可用性的影響。
+- 支持重啓。投遞狀態持久化在資料庫中。
+- 可觀測。每次嘗試都有可查詢的狀態碼、錯誤碼、嘗試次數和下次處理時間。控制台還能打開已發送的承載內容。
+- 支持重放。隊列保存了原始承載內容。
+
+使用前還需要瞭解這些成本：
+
+- 至少一次投遞。端點處理請求後未及時響應、租約到期或人工重放都可能造成重復。每次嘗試和重放的 `x-ferriskey-delivery-id` 保持一致，可用來去重。`resource_id` 和 `timestamp` 無法充當這個鍵。
+- 不保證順序。隨機抖動、併發發送和重試可能讓舊事件晚於新事件到達。應用可通過比較 `updated_at` 防止舊資料覆蓋新資料。
+- 重試粒度較粗。即使安排在一秒後重試，每五秒運行一輪的任務也要等到下次掃描才能領取它。
+- 兩次寫入分屬不同事務。程式碼先更新使用者，再單獨記錄投遞。如果第二次寫入失敗，FerrisKey 會記錄 `failed to record a webhook delivery; the event is lost`，使用者更新仍然成功。
+- 資料庫空間。每次投遞為每個 webhook 保留一條含完整承載內容的記錄，最長 30 天。
+
+## 甚麼時候不該只用 webhook
+
+如果資料必須準確，webhook 本身還不夠。上游丟失的事件從未寫入隊列，重試和重放都無法找回。可以加一個定期執行的對賬任務，比較本地表和 IAM API，修復差異。Webhook 及時傳遞變更，對賬確保資料一致。
+
+如果需要嚴格順序、恰好一次投遞或極大的事件吞吐量，可以考慮按鍵保證順序的消息總線。
+
+## 延伸閱讀
+
+[FerrisKey webhook 文檔](https://docs.ferriskey.rs/en/modules/webhooks/overview)介紹了承載內容格式、錯誤碼和簽名密鑰輪換。密鑰輪換立即生效，包括已經排隊的投遞。如果端點還沒有新密鑰，它會拒絕請求，而 FerrisKey 不會重試。請在端點可以部署新密鑰時安排輪換。
+
+程式碼見 [GitHub](https://github.com/ferriskey/ferriskey)。
